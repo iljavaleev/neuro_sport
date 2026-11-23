@@ -1,10 +1,11 @@
 use leptos::{prelude::*};
 use crate::reaction::SoundTimer;
-use crate::reaction::types::{SoundButton, TimerContext, UserOptions};
+use crate::reaction::types::{SoundButton, TimerContext, UserOptions, UserExercise};
 use leptos_icons::{Icon};
 use std::sync::LazyLock;
-use std::collections::HashSet;
+use std::collections::HashMap;
 use crate::utils::on_key_down;
+use crate::reaction::views::UserExerciseView;
 
 
 static DIRECTIONS_SOUNDS: LazyLock<Vec<SoundButton>> = LazyLock::new(|| {
@@ -61,7 +62,7 @@ pub fn Sounds() -> impl IntoView {
 
     let (category, set_category) = signal(0);
     
-    let selected_paths = RwSignal::new(HashSet::<String>::new());
+    let selected_signals = RwSignal::new(HashMap::<String, Option<UserExercise>>::new());
 
     let current_buttons = move || {
         if category.get() == 0 {
@@ -72,8 +73,8 @@ pub fn Sounds() -> impl IntoView {
     };
 
     let submit = move ||{
-        let sounds: Vec<String> = selected_paths.with_untracked(|set| {
-            set.iter().cloned().collect()
+        let sounds: Vec<String> = selected_signals.with_untracked(|map| {
+            map.keys().cloned().collect()
         });
 
         timer_context.update(|ctx| {
@@ -95,7 +96,7 @@ pub fn Sounds() -> impl IntoView {
                         on:change:target=move |ev| {
                             if let Ok(val) = ev.target().value().parse::<i32>() {
                                 set_category.set(val);
-                                selected_paths.update(|set| set.clear());
+                                selected_signals.update(|map| map.clear());
                             }
                         }
                         prop:value=move || category.get()
@@ -122,12 +123,12 @@ pub fn Sounds() -> impl IntoView {
                                             type="button"
                                             class="choice-pill"
                                             class:chosen=move || {
-                                                selected_paths.with(|set| set.contains(&path_for_class))
+                                                selected_signals.with(|map| map.contains_key(&path_for_class))
                                             }
                                             on:click=move |_| {
-                                                selected_paths.update(|set| {
-                                                    if !set.remove(&path_for_click) {
-                                                        set.insert(path_for_click.clone());
+                                                selected_signals.update(|map| {
+                                                    if !map.remove(&path_for_click).is_none() {
+                                                        map.insert(path_for_click.clone(), None);
                                                     }
                                                 });
                                             }
@@ -140,6 +141,51 @@ pub fn Sounds() -> impl IntoView {
                         />
                     </div>
                 </div>
+                <For
+                    each=move || {
+                        current_buttons()
+                            .iter()
+                            .filter(|btn| selected_signals.with(|map| map.contains_key(&btn.path)))
+                            .collect::<Vec<_>>()
+                    }
+                    key=|btn| btn.path.as_str()
+                    children=move |btn| {
+                        let signal_path = btn.path.clone();
+
+                        let selected_for_this_signal = RwSignal::new(
+                            selected_signals.with_untracked(|map| {
+                                map.get(&signal_path).cloned().flatten()
+                            })
+                        );
+
+                        // Синхронизируем выбор обратно в selected_signals
+                        let path_for_effect = signal_path.clone();
+                        Effect::new(move |_| {
+                            let val = selected_for_this_signal.get();
+                            selected_signals.update(|map| {
+                                if let Some(entry) = map.get_mut(&path_for_effect) {
+                                    *entry = val;
+                                }
+                            });
+                        });
+
+                        view! {
+                            <div class="signal-exercise-card">
+                                <div class="signal-exercise-header">
+                                    <span class="signal-badge">
+                                        <Icon icon=*btn.icon style=btn.style />
+                                    </span>
+                                    <span class="signal-exercise-title">
+                                        "Движение для этого сигнала:"
+                                    </span>
+                                </div>
+                                // Передаём локальный сигнал выбора в  компонент
+                                <UserExerciseView selected=selected_for_this_signal placeholder="ыфы".to_string()/>
+                            </div>
+                        }
+                    }
+                />
+            </div>
             </div>
 
             <div class="panel-card"> 
@@ -201,7 +247,6 @@ pub fn Sounds() -> impl IntoView {
                             placeholder="3.0"
                             prop:value=move || timer_context.read().user_options.signal_freq
                             on:input:target=move |ev| {
-                                // Заменили .unwrap() на безопасный .unwrap_or(0.0)
                                 timer_context.write().user_options.signal_freq = 
                                     ev.target().value().parse::<f64>().unwrap_or(0.0);
                             }
@@ -240,7 +285,6 @@ pub fn Sounds() -> impl IntoView {
                         </label>
                     </div> 
                 </div>
-            </div>
         </div>
         <div class="footer-actions">
             <button 
@@ -257,3 +301,5 @@ pub fn Sounds() -> impl IntoView {
      
 }
 }
+
+

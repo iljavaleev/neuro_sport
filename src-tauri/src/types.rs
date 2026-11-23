@@ -3,8 +3,14 @@ use num_enum::TryFromPrimitive;
 
 use chrono::{NaiveDate, NaiveDateTime};
 use uuid::Uuid;
+use sqlx::{FromRow};
 
-use sqlx::{SqlitePool};
+
+#[derive(Debug, Clone, Serialize, Deserialize, FromRow, PartialEq)]
+pub struct UserExercise {
+    pub id: i64,
+    pub name: String,
+}
 
 
 #[derive(Serialize, Clone)]

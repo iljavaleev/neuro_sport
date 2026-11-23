@@ -1,6 +1,7 @@
 use leptos::{prelude::*};
-use crate::reaction::utils::to_minuts_and_seconds;
+use crate::reaction::utils::{to_minuts_and_seconds, invoke};
 use serde::{Deserialize, Serialize};
+use leptos::task::spawn_local;
 
 use icondata::Icon; 
 
@@ -79,4 +80,59 @@ impl UserOptions {
 pub struct TimerContext {
     pub user_options: UserOptions,
     pub view_timer: bool,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct UserExercise {
+    pub id: i64,
+    pub name: String,
+}
+
+#[derive(Clone, Copy)]
+pub struct UserExerciseContext {
+    pub exercises: RwSignal<Vec<UserExercise>>,
+    pub selected_exercise: RwSignal<Option<UserExercise>>,
+    pub is_loading: RwSignal<bool>,
+}
+
+impl UserExerciseContext {
+    pub fn new() -> Self {
+        Self {
+            exercises: RwSignal::new(Vec::new()),
+            selected_exercise: RwSignal::new(None),
+            is_loading: RwSignal::new(false),
+        }
+    }
+
+    pub fn load_for_user(&self, user_id: String) {
+        let exercises_sig = self.exercises;
+        let selected_sig = self.selected_exercise;
+        let loading_sig = self.is_loading;
+
+        loading_sig.set(true);
+        spawn_local(async move {
+            #[derive(Serialize)]
+            struct Args {
+                #[serde(rename = "userId")]
+                user_id: String,
+            }
+
+            if let Ok(args) = serde_wasm_bindgen::to_value(&Args { user_id }) {
+                if let Ok(res) = invoke("get_user_exercises", args).await {
+                    if let Ok(list) = serde_wasm_bindgen::from_value::<Vec<UserExercise>>(res) {
+                        if selected_sig.get_untracked().is_none() {
+                            selected_sig.set(list.first().cloned());
+                        }
+                        exercises_sig.set(list);
+                    }
+                }
+            }
+            loading_sig.set(false);
+        });
+    }
+
+    pub fn clear(&self) {
+        self.exercises.set(Vec::new());
+        self.selected_exercise.set(None);
+    }
 }

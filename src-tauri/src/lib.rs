@@ -3,6 +3,7 @@ pub mod commands;
 pub mod state;
 pub mod types;
 pub mod utils;
+pub mod user_exercise;
 
 use tauri::Manager;
 use state::AppState;
@@ -22,7 +23,13 @@ use commands::{
     verify_password_reset_otp,
     update_user_password,
     check_user_password,
-    verify_user_token
+    verify_user_token,
+};
+
+use user_exercise::{
+    get_user_exercises,
+    add_user_exercise,
+    delete_user_exercise
 };
 
 
@@ -44,7 +51,10 @@ pub fn run() {
             verify_password_reset_otp,
             update_user_password,
             check_user_password,
-            verify_user_token
+            verify_user_token,
+            get_user_exercises,
+            add_user_exercise,
+            delete_user_exercise
 
         ])
         .setup(|app| {
