@@ -1,39 +1,42 @@
 use leptos::{prelude::*};
 use crate::reaction::SoundTimer;
-use crate::reaction::types::{SoundButton, TimerContext, UserOptions};
+use crate::reaction::types::{SoundButton, TimerContext, UserOptions, UserExercise};
 use leptos_icons::{Icon};
 use std::sync::LazyLock;
-use std::collections::HashSet;
+use std::collections::HashMap;
 use crate::utils::on_key_down;
+use crate::reaction::views::UserExerciseView;
+use leptos::logging::error;
+use crate::view::{CollapsiblePanel, SignalCollapsibleCard};
 
 
 static DIRECTIONS_SOUNDS: LazyLock<Vec<SoundButton>> = LazyLock::new(|| {
     let style = "width: 3em; height: 3em; color: #374151;";
     vec![
-        SoundButton { icon: &icondata::BsArrowUpLeft, style, path: "../public/directions/north_west.mp3".to_string() },
-        SoundButton { icon: &icondata::BsArrowUpRight, style, path: "../public/directions/north_east.mp3".to_string() },
-        SoundButton { icon: &icondata::BsArrowDownRight, style, path: "../public/directions/south_east.mp3".to_string() },
-        SoundButton { icon: &icondata::BsArrowDownLeft, style, path: "../public/directions/south_west.mp3".to_string() },
-        SoundButton { icon: &icondata::BsArrowUp, style, path: "../public/directions/north.mp3".to_string() },
-        SoundButton { icon: &icondata::BsArrowLeft, style, path: "../public/directions/west.mp3".to_string() },
-        SoundButton { icon: &icondata::BsArrowRight, style, path: "../public/directions/east.mp3".to_string() },
-        SoundButton { icon: &icondata::BsArrowDown, style, path: "../public/directions/south.mp3".to_string() },
+        SoundButton { icon: &icondata::BsArrowUpLeft, style, path: "directions/north_west.mp3".to_string() },
+        SoundButton { icon: &icondata::BsArrowUpRight, style, path: "directions/north_east.mp3".to_string() },
+        SoundButton { icon: &icondata::BsArrowDownRight, style, path: "directions/south_east.mp3".to_string() },
+        SoundButton { icon: &icondata::BsArrowDownLeft, style, path: "directions/south_west.mp3".to_string() },
+        SoundButton { icon: &icondata::BsArrowUp, style, path: "directions/north.mp3".to_string() },
+        SoundButton { icon: &icondata::BsArrowLeft, style, path: "directions/west.mp3".to_string() },
+        SoundButton { icon: &icondata::BsArrowRight, style, path: "directions/east.mp3".to_string() },
+        SoundButton { icon: &icondata::BsArrowDown, style, path: "directions/south.mp3".to_string() },
     ]
 });
 
 static COLORS_SOUNDS: LazyLock<Vec<SoundButton>> = LazyLock::new(|| {
     vec![
-        SoundButton { icon: &icondata::BsSquareFill, style: "width: 3em; height: 3em; color: #df1010;", path: "../public/colors/red.mp3".to_string() },
-        SoundButton { icon: &icondata::BsSquareFill, style: "width: 3em; height: 3em; color: #104fe2;", path: "../public/colors/blue.mp3".to_string() },
-        SoundButton { icon: &icondata::BsSquareFill, style: "width: 3em; height: 3em; color: #0e0b0b;", path: "../public/colors/black.mp3".to_string() },
-        SoundButton { icon: &icondata::BsSquareFill, style: "width: 3em; height: 3em; color: #0e6906;", path: "../public/colors/green.mp3".to_string() },
-        SoundButton { icon: &icondata::BsSquareFill, style: "width: 3em; height: 3em; color: #d6e62f;", path: "../public/colors/yellow.mp3".to_string() },
-        SoundButton { icon: &icondata::BsSquareFill, style: "width: 3em; height: 3em; color: #827777;", path: "../public/colors/grey.mp3".to_string() },
+        SoundButton { icon: &icondata::BsSquareFill, style: "width: 3em; height: 3em; color: #df1010;", path: "colors/red.mp3".to_string() },
+        SoundButton { icon: &icondata::BsSquareFill, style: "width: 3em; height: 3em; color: #104fe2;", path: "colors/blue.mp3".to_string() },
+        SoundButton { icon: &icondata::BsSquareFill, style: "width: 3em; height: 3em; color: #0e0b0b;", path: "colors/black.mp3".to_string() },
+        SoundButton { icon: &icondata::BsSquareFill, style: "width: 3em; height: 3em; color: #0e6906;", path: "colors/green.mp3".to_string() },
+        SoundButton { icon: &icondata::BsSquareFill, style: "width: 3em; height: 3em; color: #d6e62f;", path: "colors/yellow.mp3".to_string() },
+        SoundButton { icon: &icondata::BsSquareFill, style: "width: 3em; height: 3em; color: #827777;", path: "colors/grey.mp3".to_string() },
     ]
 });
 
 #[component]
-pub fn SoundTimerComponent() -> impl IntoView{
+pub fn SoundTimerComponent(children: Children) -> impl IntoView{
     let timer_context = TimerContext{
         user_options: UserOptions::new(),
         view_timer: false,
@@ -43,8 +46,7 @@ pub fn SoundTimerComponent() -> impl IntoView{
     provide_context(timer_context_signal);
 
     view! {
-        <p class="task-banner">"Задача: вы выполняете действие в течение заданного времени и 
-        реагируете на звуковые сигналы, выполняя движения"</p>
+        {children()}
         <Show
             when=move || {  (*timer_context_signal.read()).view_timer == true }
             fallback=|| view! { <Sounds/> }
@@ -62,7 +64,7 @@ pub fn Sounds() -> impl IntoView {
 
     let (category, set_category) = signal(0);
     
-    let selected_paths = RwSignal::new(HashSet::<String>::new());
+    let selected_signals = RwSignal::new(HashMap::<String, Option<UserExercise>>::new());
 
     let current_buttons = move || {
         if category.get() == 0 {
@@ -73,8 +75,8 @@ pub fn Sounds() -> impl IntoView {
     };
 
     let submit = move ||{
-        let sounds: Vec<String> = selected_paths.with_untracked(|set| {
-            set.iter().cloned().collect()
+        let sounds: Vec<String> = selected_signals.with_untracked(|map| {
+            map.keys().cloned().collect()
         });
 
         timer_context.update(|ctx| {
@@ -87,8 +89,8 @@ pub fn Sounds() -> impl IntoView {
 
     view! {
         <div class="settings-grid">
-            <div class="panel-card">
-                <p class="section-title">"Задайте звуковые параметры"</p>
+            
+            <CollapsiblePanel title="Задайте звуковые параметры">
                 <div class="form-group">
                     <label>"Выберите категорию сигнала:"</label>
                     <select
@@ -96,7 +98,7 @@ pub fn Sounds() -> impl IntoView {
                         on:change:target=move |ev| {
                             if let Ok(val) = ev.target().value().parse::<i32>() {
                                 set_category.set(val);
-                                selected_paths.update(|set| set.clear());
+                                selected_signals.update(|map| map.clear());
                             }
                         }
                         prop:value=move || category.get()
@@ -105,8 +107,7 @@ pub fn Sounds() -> impl IntoView {
                         <option value=1>"Направления"</option>
                     </select>
                 </div>
-
-                 <div class="form-group">
+                <div class="form-group">
                     <label>"Выбор звукового стимула:"</label>
                     <div class="choice-pill-container">
                         <For
@@ -123,12 +124,12 @@ pub fn Sounds() -> impl IntoView {
                                             type="button"
                                             class="choice-pill"
                                             class:chosen=move || {
-                                                selected_paths.with(|set| set.contains(&path_for_class))
+                                                selected_signals.with(|map| map.contains_key(&path_for_class))
                                             }
                                             on:click=move |_| {
-                                                selected_paths.update(|set| {
-                                                    if !set.remove(&path_for_click) {
-                                                        set.insert(path_for_click.clone());
+                                                selected_signals.update(|map| {
+                                                    if map.remove(&path_for_click).is_none() {
+                                                        map.insert(path_for_click.clone(), None);
                                                     }
                                                 });
                                             }
@@ -141,10 +142,53 @@ pub fn Sounds() -> impl IntoView {
                         />
                     </div>
                 </div>
-            </div>
+                <For
+                    each=move || {
+                        error!("{:?}", selected_signals.get().iter().map(|(k, _)| k).collect::<Vec<_>>());
+                        current_buttons()
+                            .iter()
+                            .filter(|btn| selected_signals.with(|map| map.contains_key(&btn.path)))
+                            .collect::<Vec<_>>()
+                        
+                        
 
-            <div class="panel-card"> 
-                <p class="section-title">"Задайте временные параметры"</p>
+                    }
+                    key=|btn| btn.path.as_str()
+                    children=move |btn| {
+                        let signal_path = btn.path.clone();
+
+                        let selected_for_this_signal = RwSignal::new(
+                            selected_signals.with_untracked(|map| {
+                                map.get(&signal_path).cloned().flatten()
+                            })
+                        );
+
+                        let path_for_effect = signal_path.clone();
+                        Effect::new(move |_| {
+                            let val = selected_for_this_signal.get();
+                            selected_signals.update(|map| {
+                                if let Some(entry) = map.get_mut(&path_for_effect) {
+                                    *entry = val;
+                                }
+                            });
+                        });
+
+                        view! {
+                            <SignalCollapsibleCard
+                                icon=*btn.icon
+                                style=btn.style
+                                selected=selected_for_this_signal
+                            >
+                                <UserExerciseView
+                                    selected=selected_for_this_signal
+                                />
+                            </SignalCollapsibleCard>
+                        }
+                    }
+                />
+            </CollapsiblePanel>
+            
+            <CollapsiblePanel title="Задайте временные параметры">
                 <div class="input-row-three">
                     <div class="form-group">
                         <label>"Время на подготовку"</label>
@@ -202,7 +246,6 @@ pub fn Sounds() -> impl IntoView {
                             placeholder="3.0"
                             prop:value=move || timer_context.read().user_options.signal_freq
                             on:input:target=move |ev| {
-                                // Заменили .unwrap() на безопасный .unwrap_or(0.0)
                                 timer_context.write().user_options.signal_freq = 
                                     ev.target().value().parse::<f64>().unwrap_or(0.0);
                             }
@@ -241,20 +284,23 @@ pub fn Sounds() -> impl IntoView {
                         </label>
                     </div> 
                 </div>
-            </div>
-        </div>
-        <div class="footer-actions">
-            <button 
-                type="button"
-                class="btn-primary" 
-                on:click=move |ev| {
-                    ev.prevent_default();
-                    submit()
-                }
-            >
-                "Начать"
-            </button>
-        </div>
-     
+
+        </CollapsiblePanel >
+        
+    </div>
+    <div class="footer-actions">
+        <button 
+            type="button"
+            class="btn-primary" 
+            on:click=move |ev| {
+                ev.prevent_default();
+                submit()
+            }
+        >
+            "Начать"
+        </button>
+    </div>
 }
 }
+
+

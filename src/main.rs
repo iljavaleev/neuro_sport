@@ -1,20 +1,23 @@
 use leptos::{prelude::*};
 use neuro_sport_ui::{
     navbar::Navbar, 
-    reaction::SoundTimerComponent,
+    reaction::DoBySignal,
     auth::{Login, Register, AuthContext},
     main_page::MainPage,
+    reaction::types::UserExerciseContext
 };
 use leptos_router::{path, components::{Router, Routes, Route, Outlet, ParentRoute}};
 use leptos_router::hooks::{use_location, use_navigate};
 use leptos_router::NavigateOptions;
 
 
-
 #[component]
 pub fn AppLayout(children: ChildrenFn) -> impl IntoView {
     let auth = use_context::<AuthContext>()
         .expect("AuthContext должен быть предоставлен на уровне выше");
+    
+    let user_ex_ctx = UserExerciseContext::new();
+    provide_context(user_ex_ctx);
     
     let navigate = use_navigate();
     let loc = use_location();
@@ -30,6 +33,13 @@ pub fn AppLayout(children: ChildrenFn) -> impl IntoView {
             };
 
             navigate(&login_url, NavigateOptions::default());
+        }
+    });
+
+    Effect::new(move |_| {
+        match auth.get_user_id() {
+            Some(uid) => user_ex_ctx.load_for_user(uid),
+            None => user_ex_ctx.clear(),
         }
     });
 
@@ -75,7 +85,7 @@ fn App() -> impl IntoView{
                         <Route path=path!("/register") view=Register/>
                         <Route path=path!("/login") view=Login/>    
                         <ParentRoute path=path!("")  view=|| view! { <AppLayout> <Outlet/> </AppLayout> }>
-                            <Route path=path!("/sound-timer") view=SoundTimerComponent/>
+                            <Route path=path!("/sound-timer") view=DoBySignal/>
                         </ParentRoute>
                         <Route path=path!("/*any") view=|| view! { <h1>"Not Found"</h1> }/>
                     </Routes>

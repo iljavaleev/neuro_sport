@@ -24,7 +24,7 @@ pub struct AuthContext {
 
 impl AuthContext {
     pub fn is_authenticated(&self) -> bool {
-        if let Some(current_session) = self.session.get() {
+        if let Some(current_session) = self.session.get_untracked() {
             let now = js_sys::Date::now();
             
             if now < current_session.expires_at {

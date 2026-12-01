@@ -3,9 +3,11 @@ pub mod commands;
 pub mod state;
 pub mod types;
 pub mod utils;
+pub mod user_exercise;
 
 use tauri::Manager;
 use state::AppState;
+use utils::init_resource_dir;
 
 use log::{info, error};
 
@@ -21,7 +23,13 @@ use commands::{
     verify_password_reset_otp,
     update_user_password,
     check_user_password,
-    verify_user_token
+    verify_user_token,
+};
+
+use user_exercise::{
+    get_user_exercises,
+    add_user_exercise,
+    delete_user_exercise
 };
 
 
@@ -30,6 +38,7 @@ pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_log::Builder::default().build())
+        .plugin(tauri_plugin_fs::init())
         .invoke_handler(tauri::generate_handler![
             play_sound, 
             start_play_sound_round, 
@@ -42,10 +51,14 @@ pub fn run() {
             verify_password_reset_otp,
             update_user_password,
             check_user_password,
-            verify_user_token
+            verify_user_token,
+            get_user_exercises,
+            add_user_exercise,
+            delete_user_exercise
 
         ])
         .setup(|app| {
+            init_resource_dir(app.handle());
             let app_data_dir = app.path().app_data_dir()
                 .expect("Failed to resolve local app data directory");
             
