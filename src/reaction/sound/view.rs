@@ -6,6 +6,8 @@ use std::sync::LazyLock;
 use std::collections::HashMap;
 use crate::utils::on_key_down;
 use crate::reaction::views::UserExerciseView;
+use leptos::logging::error;
+use crate::view::{CollapsiblePanel, SignalCollapsibleCard};
 
 
 static DIRECTIONS_SOUNDS: LazyLock<Vec<SoundButton>> = LazyLock::new(|| {
@@ -87,8 +89,8 @@ pub fn Sounds() -> impl IntoView {
 
     view! {
         <div class="settings-grid">
-            <div class="panel-card">
-                <p class="section-title">"Задайте звуковые параметры"</p>
+            
+            <CollapsiblePanel title="Задайте звуковые параметры">
                 <div class="form-group">
                     <label>"Выберите категорию сигнала:"</label>
                     <select
@@ -105,8 +107,7 @@ pub fn Sounds() -> impl IntoView {
                         <option value=1>"Направления"</option>
                     </select>
                 </div>
-
-                 <div class="form-group">
+                <div class="form-group">
                     <label>"Выбор звукового стимула:"</label>
                     <div class="choice-pill-container">
                         <For
@@ -127,7 +128,7 @@ pub fn Sounds() -> impl IntoView {
                                             }
                                             on:click=move |_| {
                                                 selected_signals.update(|map| {
-                                                    if !map.remove(&path_for_click).is_none() {
+                                                    if map.remove(&path_for_click).is_none() {
                                                         map.insert(path_for_click.clone(), None);
                                                     }
                                                 });
@@ -143,10 +144,14 @@ pub fn Sounds() -> impl IntoView {
                 </div>
                 <For
                     each=move || {
+                        error!("{:?}", selected_signals.get().iter().map(|(k, _)| k).collect::<Vec<_>>());
                         current_buttons()
                             .iter()
                             .filter(|btn| selected_signals.with(|map| map.contains_key(&btn.path)))
                             .collect::<Vec<_>>()
+                        
+                        
+
                     }
                     key=|btn| btn.path.as_str()
                     children=move |btn| {
@@ -158,7 +163,6 @@ pub fn Sounds() -> impl IntoView {
                             })
                         );
 
-                        // Синхронизируем выбор обратно в selected_signals
                         let path_for_effect = signal_path.clone();
                         Effect::new(move |_| {
                             let val = selected_for_this_signal.get();
@@ -170,26 +174,21 @@ pub fn Sounds() -> impl IntoView {
                         });
 
                         view! {
-                            <div class="signal-exercise-card">
-                                <div class="signal-exercise-header">
-                                    <span class="signal-badge">
-                                        <Icon icon=*btn.icon style=btn.style />
-                                    </span>
-                                    <span class="signal-exercise-title">
-                                        "Движение для этого сигнала:"
-                                    </span>
-                                </div>
-                                // Передаём локальный сигнал выбора в  компонент
-                                <UserExerciseView selected=selected_for_this_signal placeholder="ыфы".to_string()/>
-                            </div>
+                            <SignalCollapsibleCard
+                                icon=*btn.icon
+                                style=btn.style
+                                selected=selected_for_this_signal
+                            >
+                                <UserExerciseView
+                                    selected=selected_for_this_signal
+                                />
+                            </SignalCollapsibleCard>
                         }
                     }
                 />
-            </div>
-            </div>
-
-            <div class="panel-card"> 
-                <p class="section-title">"Задайте временные параметры"</p>
+            </CollapsiblePanel>
+            
+            <CollapsiblePanel title="Задайте временные параметры">
                 <div class="input-row-three">
                     <div class="form-group">
                         <label>"Время на подготовку"</label>
@@ -285,20 +284,22 @@ pub fn Sounds() -> impl IntoView {
                         </label>
                     </div> 
                 </div>
-        </div>
-        <div class="footer-actions">
-            <button 
-                type="button"
-                class="btn-primary" 
-                on:click=move |ev| {
-                    ev.prevent_default();
-                    submit()
-                }
-            >
-                "Начать"
-            </button>
-        </div>
-     
+
+        </CollapsiblePanel >
+        
+    </div>
+    <div class="footer-actions">
+        <button 
+            type="button"
+            class="btn-primary" 
+            on:click=move |ev| {
+                ev.prevent_default();
+                submit()
+            }
+        >
+            "Начать"
+        </button>
+    </div>
 }
 }
 

@@ -26,7 +26,9 @@ impl TimerStruct{
 
     pub fn update_display(&self){
         let (minuts_display, seconds_display) = 
-            to_minuts_and_seconds(self.time_left.get());
+            to_minuts_and_seconds(self.time_left.get_untracked());
+        
+        
         *self.minutes.write() = minuts_display;
         *self.seconds.write() = seconds_display;
     }

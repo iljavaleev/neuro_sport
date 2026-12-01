@@ -1,0 +1,197 @@
+/* --- Desktop & Wide Breakpoints --- */
+@media (min-width: 30rem) {
+  .input-row-two {
+    grid-template-columns: 1fr 1fr;
+    align-items: end;
+  }
+}
+
+@media (min-width: 37.5rem) {
+  .btn-primary {
+    width: auto;
+  }
+
+  .footer-actions .btn-primary {
+    width: auto;
+    min-width: 17.5rem;
+  }
+}
+
+/* --- Tablet & Mobile Responsive --- */
+@media (max-width: 48rem) {
+  .main-content {
+    padding: 1.25rem 0.875rem 2rem 0.875rem;
+  }
+
+  .navbar {
+    padding: calc(0.625rem + env(safe-area-inset-top, 0)) 1rem 0.625rem 1rem;
+    border-radius: 0;
+  }
+
+  .navbar-content {
+    flex-wrap: wrap;
+    gap: 0.75rem;
+  }
+
+  .nav-links {
+    order: 3;
+    width: 100%;
+    overflow-x: auto;
+    padding-bottom: 0.25rem;
+    -webkit-overflow-scrolling: touch;
+    scrollbar-width: none;
+  }
+
+  .nav-links::-webkit-scrollbar {
+    display: none;
+  }
+
+  .panel-card {
+    padding: 1.125rem;
+    gap: 1.25rem;
+  }
+
+  .panel-card-body {
+    gap: 1.25rem;
+    padding-top: 1rem;
+  }
+
+  .title-for-exs {
+    font-size: 1.5rem;
+  }
+
+  .task-banner {
+    margin-bottom: 1.25rem;
+    padding: 0.875rem 1rem;
+  }
+
+  .choice-pill:hover {
+    transform: none;
+  }
+}
+
+/* --- Smartphones (iPhone 15 & Standard Mobile) --- */
+@media (max-width: 30rem) {
+  input[type="text"],
+  input[type="email"],
+  input[type="password"],
+  input[type="number"],
+  input[type="date"],
+  select,
+  select.select {
+    font-size: 1rem;
+  }
+
+  .task-banner-header {
+    align-items: center;
+    gap: 0.625rem;
+  }
+
+  .task-banner-title {
+    font-size: 0.9375rem;
+    flex: 1 1 auto;
+  }
+
+  .banner-ctrl-btn {
+    min-height: 2.25rem;
+    min-width: 2.375rem;
+    padding: 0.4375rem 0.75rem;
+    font-size: 0.875rem;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+  }
+
+  .task-banner-body {
+    margin-top: 0.75rem;
+    padding-top: 0.75rem;
+    line-height: 1.55;
+  }
+
+  .input-row-three {
+    grid-template-columns: 1fr;
+    gap: 0.75rem;
+  }
+
+  .choice-pill-container {
+    grid-template-columns: repeat(4, 1fr);
+    gap: 0.625rem;
+  }
+
+  .choice-pill {
+    height: 3.5rem;
+  }
+
+  .combobox-option {
+    font-size: 0.9375rem;
+    min-height: 2.875rem;
+  }
+
+  .combobox-action-btn {
+    width: 2.375rem;
+    height: 2.375rem;
+  }
+
+  .combobox-input {
+    padding-right: 5.5rem !important;
+  }
+
+  .confirm-btns {
+    width: 100%;
+    justify-content: flex-end;
+  }
+
+  .timer-view-card {
+    margin-top: 1rem;
+    padding: 1.75rem 1.125rem;
+    gap: 1.5rem;
+  }
+
+  .timer-countdown {
+    font-size: 3.5rem;
+  }
+
+  .timer-controls-row {
+    gap: 0.75rem;
+  }
+
+  .btn-secondary {
+    padding: 0.875rem 0.75rem;
+    width: 100%;
+  }
+
+  .circle-pulse-btn {
+    width: 8.5rem;
+    height: 8.5rem;
+    font-size: 1.625rem;
+    margin-top: 1rem;
+  }
+
+  .timer-page-layout {
+    gap: 1.75rem;
+    margin-top: 1rem;
+  }
+
+  .auth-top-wrapper {
+    padding: 1rem 0.875rem;
+  }
+
+  .auth-card {
+    margin-top: 1rem;
+  }
+}
+
+/* --- Extra Small Screens --- */
+@media (max-width: 22.5rem) {
+  .choice-pill-container {
+    grid-template-columns: repeat(3, 1fr);
+  }
+
+  .timer-countdown {
+    font-size: 3rem;
+  }
+
+  .timer-controls-row {
+    grid-template-columns: 1fr;
+  }
+}

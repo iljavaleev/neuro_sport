@@ -1,11 +1,11 @@
 use sqlx::{SqlitePool};
 use tauri::State;
-
+use crate::state::AppState;
 use crate::types::UserExercise;
 
 #[tauri::command]
 pub async fn get_user_exercises(
-    pool: State<'_, SqlitePool>,
+    state: State<'_, AppState>,
     user_id: String,
 ) -> Result<Vec<UserExercise>, String> {
     sqlx::query_as!(
@@ -18,14 +18,14 @@ pub async fn get_user_exercises(
         "#,
         user_id
     )
-    .fetch_all(&*pool)
+    .fetch_all(&state.db)
     .await
     .map_err(|e| format!("Ошибка загрузки пользовательских упражнений: {}", e))
 }
 
 #[tauri::command]
 pub async fn add_user_exercise(
-    pool: State<'_, SqlitePool>,
+    state: State<'_, AppState>,
     user_id: String,
     name: String,
 ) -> Result<UserExercise, String> {
@@ -37,14 +37,20 @@ pub async fn add_user_exercise(
     let res = sqlx::query!(
         r#"
         INSERT INTO user_exercise (user_id, name)
-        VALUES (?, ?)
+        SELECT ?, ?
+        WHERE (SELECT COUNT(*) FROM user_exercise WHERE user_id = ?) < 100
         "#,
         user_id,
-        trimmed_name
+        trimmed_name,
+        user_id
     )
-    .execute(&*pool)
+    .execute(&state.db)
     .await
     .map_err(|e| format!("Ошибка добавления (возможно, такое название уже есть): {}", e))?;
+
+    if res.rows_affected() == 0 {
+        return Err("Достигнут максимальный лимит упражнений (150)".into());
+    }
 
     Ok(UserExercise {
         id: res.last_insert_rowid(),
@@ -54,7 +60,7 @@ pub async fn add_user_exercise(
 
 #[tauri::command]
 pub async fn delete_user_exercise(
-    pool: State<'_, SqlitePool>,
+    state: State<'_, AppState>,
     user_id: String,
     id: i64,
 ) -> Result<(), String> {
@@ -66,7 +72,7 @@ pub async fn delete_user_exercise(
         id,
         user_id
     )
-    .execute(&*pool)
+    .execute(&state.db)
     .await
     .map_err(|e| format!("Ошибка удаления упражнения: {}", e))?;
 

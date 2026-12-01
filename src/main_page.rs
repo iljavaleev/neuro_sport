@@ -59,9 +59,10 @@ pub fn MainPage() -> impl IntoView {
     });
 
     let start_exercise = move || {
-        let link = selected_link.get();
-        if !link.is_empty() {
-            navigate(&link, NavigateOptions::default());
+        if let Some(link) = selected_link.try_get_untracked() {
+            if !link.is_empty() {
+                navigate(&link, NavigateOptions::default());
+            }
         }
     };
 
