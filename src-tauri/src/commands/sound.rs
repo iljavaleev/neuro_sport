@@ -8,7 +8,7 @@ use log::{error, info};
 use tauri::{AppHandle, State, Emitter};
 use tauri_plugin_fs::FsExt;
 use crate::state::AppState;
-use crate::types::{UserOptions, ToFrontMessage};
+use crate::types::{UserOptions, BackendSignal};
 use crate::utils::{get_random_delay_20, RESOURCE_DIR};
 use std::convert::TryFrom;
 
@@ -111,8 +111,9 @@ pub async fn start_play_sound_round(
                 return Ok(()); 
             }
         }
-        
+        let idx = get_idx();
         if !touch_mode {
+            let _ = app.emit("backend-signal", BackendSignal::ShowMovement { idx });
             let mut is_stopped = control.is_stopped.lock().unwrap();
             while is_stopped.load(Ordering::Relaxed) == true {
                 info!("stopped");
@@ -120,7 +121,9 @@ pub async fn start_play_sound_round(
             }
         }
         
-        let bytes_slice = sources[get_idx()].clone();
+        
+        let bytes_slice = sources[idx].clone();
+        
         let cursor = Cursor::new(bytes_slice);
         let source = Decoder::new(cursor).map_err(|e| {
             error!("Error decoding audio: {e}");
@@ -130,7 +133,7 @@ pub async fn start_play_sound_round(
 
         
         if touch_mode{
-            app.emit("backend-signal", ToFrontMessage { message: true }).unwrap();
+            app.emit("backend-signal", BackendSignal::WaitTouch { idx }).unwrap();
             let t = time::Instant::now();
             {
                 let mut is_stopped = control.is_stopped.lock().unwrap();    

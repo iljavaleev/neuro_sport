@@ -11,6 +11,7 @@ use wasm_bindgen_futures::spawn_local;
 use crate::reaction::types::{TimerContext, TimerStruct, UserOptions};
 use crate::reaction::utils::{invoke, invoke_no_args, tauri_listen};
 use crate::utils::on_key_down;
+use crate::reaction::sound::types::{BackendSignal, TauriEvent};
 
 #[component]
 pub fn Timer(time_to_count: i64, ended: Option<RwSignal<bool>>) -> impl IntoView {
@@ -346,6 +347,7 @@ pub fn SoundTimer() -> impl IntoView {
     }
 }
 
+
 #[component]
 pub fn ClickView(
     #[prop(into)] on_click: Callback<()>,
@@ -356,8 +358,12 @@ pub fn ClickView(
 
     Effect::new(move |_| {
         spawn_local(async move {
-            let callback = Closure::wrap(Box::new(move |_event_obj: JsValue| {
-                draw_button.set(true);
+            let callback = Closure::wrap(Box::new(move |event_obj: JsValue| {
+                if let Ok(event) = serde_wasm_bindgen::from_value::<TauriEvent<BackendSignal>>(event_obj) {
+                    if matches!(event.payload, BackendSignal::WaitTouch { .. }) {
+                        draw_button.set(true);
+                    }
+                }
             }) as Box<dyn FnMut(JsValue)>);
 
             tauri_listen("backend-signal", callback.as_ref().unchecked_ref()).await;
@@ -386,6 +392,46 @@ pub fn ClickView(
             >
                 {label.clone()}
             </button>
+        </Show>
+    }
+}
+
+
+#[component]
+pub fn MovementView() -> impl IntoView {
+    let timer_context =
+        use_context::<RwSignal<TimerContext>>().expect("TimerContext not found");
+
+    let current_movement = RwSignal::new(Option::<String>::None);
+
+    Effect::new(move |_| {
+        spawn_local(async move {
+            let callback = Closure::wrap(Box::new(move |event_obj: JsValue| {
+                if let Ok(event) = serde_wasm_bindgen::from_value::<TauriEvent<BackendSignal>>(event_obj) {
+                    let idx = match event.payload {
+                        BackendSignal::ShowMovement { idx } | BackendSignal::WaitTouch { idx } => idx,
+                    };
+
+                    let movement_name = timer_context.with_untracked(|ctx| {
+                        ctx.user_options
+                            .sounds
+                            .get(idx)
+                            .and_then(|item| item.exercise.as_ref().map(|ex| ex.name.clone()))
+                    });
+                    current_movement.set(movement_name);
+                }
+            }) as Box<dyn FnMut(JsValue)>);
+
+            tauri_listen("backend-signal", callback.as_ref().unchecked_ref()).await;
+            callback.forget();
+        });
+    });
+
+    view! {
+        <Show when=move || current_movement.get().is_some()>
+            <div class="active-movement-badge">
+                {move || current_movement.get().unwrap_or_default()}
+            </div>
         </Show>
     }
 }

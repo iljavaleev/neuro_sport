@@ -1,6 +1,6 @@
 use leptos::{prelude::*};
 use crate::reaction::utils::{to_minuts_and_seconds, invoke};
-use serde::{Deserialize, Serialize};
+use serde::{Deserialize, Serialize, Serializer};
 use leptos::task::spawn_local;
 use crate::reaction::sound::types::SoundSignalItem;
 
@@ -51,8 +51,17 @@ impl PartialEq for SoundButton {
 
 impl Eq for SoundButton {}
 
+fn serialize_sound_paths<S>(items: &[SoundSignalItem], serializer: S) -> Result<S::Ok, S::Error>
+where
+    S: Serializer,
+{
+    let paths: Vec<&str> = items.iter().map(|i| i.sound_path.as_str()).collect();
+    paths.serialize(serializer)
+}
+
 #[derive(Debug, Clone, Deserialize, Serialize, Default)] 
-pub struct UserOptions{
+pub struct UserOptions {
+    #[serde(serialize_with = "serialize_sound_paths")]
     pub sounds: Vec<SoundSignalItem>,
     pub round_count: i64,
     pub prepare_time: i64,

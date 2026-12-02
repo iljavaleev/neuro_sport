@@ -13,10 +13,13 @@ pub struct UserExercise {
 }
 
 
-#[derive(Serialize, Clone)]
-pub struct ToFrontMessage {
-    pub message: bool,
+#[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(tag = "kind", content = "data")]
+pub enum BackendSignal {
+    ShowMovement { idx: usize },
+    WaitTouch { idx: usize },
 }
+
 
 #[derive(Debug, Clone, Deserialize)] 
 pub struct UserOptions{
