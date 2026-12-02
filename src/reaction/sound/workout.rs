@@ -5,7 +5,7 @@ use crate::reaction::exercises::ExerciseBanner;
 #[component]
 pub fn DoBySignal() -> impl IntoView{
     view! {
-        <SoundTimerComponent>
+        <SoundTimerComponent on_touch=false>
             <ExerciseBanner exercise_id=1001/>
         </SoundTimerComponent>
     }

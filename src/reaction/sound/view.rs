@@ -8,6 +8,7 @@ use crate::utils::on_key_down;
 use crate::reaction::views::UserExerciseView;
 use leptos::logging::error;
 use crate::view::{CollapsiblePanel, SignalCollapsibleCard};
+use crate::reaction::sound::types::SoundSignalItem;
 
 
 static DIRECTIONS_SOUNDS: LazyLock<Vec<SoundButton>> = LazyLock::new(|| {
@@ -36,7 +37,7 @@ static COLORS_SOUNDS: LazyLock<Vec<SoundButton>> = LazyLock::new(|| {
 });
 
 #[component]
-pub fn SoundTimerComponent(children: Children) -> impl IntoView{
+pub fn SoundTimerComponent(children: Children, on_touch: bool) -> impl IntoView{
     let timer_context = TimerContext{
         user_options: UserOptions::new(),
         view_timer: false,
@@ -49,7 +50,7 @@ pub fn SoundTimerComponent(children: Children) -> impl IntoView{
         {children()}
         <Show
             when=move || {  (*timer_context_signal.read()).view_timer == true }
-            fallback=|| view! { <Sounds/> }
+            fallback=move || view! { <Sounds on_touch=on_touch/> }
         >
             <SoundTimer/>
         </Show>
@@ -58,9 +59,11 @@ pub fn SoundTimerComponent(children: Children) -> impl IntoView{
 
 
 #[component]
-pub fn Sounds() -> impl IntoView {
+pub fn Sounds(on_touch: bool) -> impl IntoView {
      let timer_context = use_context::<RwSignal<TimerContext>>()
         .expect("To find the count signal in context");
+
+    timer_context.write().user_options.on_touch = on_touch;
 
     let (category, set_category) = signal(0);
     
@@ -75,8 +78,13 @@ pub fn Sounds() -> impl IntoView {
     };
 
     let submit = move ||{
-        let sounds: Vec<String> = selected_signals.with_untracked(|map| {
-            map.keys().cloned().collect()
+        let sounds: Vec<SoundSignalItem> = selected_signals.with_untracked(|dict| {
+            dict.iter()
+                .map(|(k, v)| SoundSignalItem {
+                    sound_path: k.clone(),
+                    exercise: v.clone(),
+                })
+                .collect()
         });
 
         timer_context.update(|ctx| {
@@ -144,14 +152,10 @@ pub fn Sounds() -> impl IntoView {
                 </div>
                 <For
                     each=move || {
-                        error!("{:?}", selected_signals.get().iter().map(|(k, _)| k).collect::<Vec<_>>());
                         current_buttons()
                             .iter()
                             .filter(|btn| selected_signals.with(|map| map.contains_key(&btn.path)))
                             .collect::<Vec<_>>()
-                        
-                        
-
                     }
                     key=|btn| btn.path.as_str()
                     children=move |btn| {
@@ -254,20 +258,6 @@ pub fn Sounds() -> impl IntoView {
                 </div>
 
                 <div class="input-row-two">               
-                    <div class="form-group checkbox-container">
-                        <label class="checkbox-label">
-                            <input
-                                type="checkbox"
-                                class="checkbox"
-                                prop:checked=move || timer_context.read().user_options.on_touch == 1
-                                on:change:target=move |ev| {
-                                    let is_checked = ev.target().checked();
-                                    timer_context.write().user_options.on_touch = if is_checked { 1 } else { 0 };
-                                }
-                            />
-                            "С касанием"
-                        </label>
-                    </div>
                     <div class="form-group checkbox-container">
                         <label class="checkbox-label">
                             <input

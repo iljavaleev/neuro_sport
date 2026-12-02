@@ -366,7 +366,6 @@ pub fn UserExerciseView(
                                                 class="combobox-option"
                                                 class:chosen=is_chosen
                                                 on:mousedown=move |ev| {
-                                                    // prevent_default не дает input потерять фокус до выбора
                                                     ev.prevent_default();
                                                     selected.set(Some(ex_for_click.clone()));
                                                     input_text.set(ex_for_click.name.clone());

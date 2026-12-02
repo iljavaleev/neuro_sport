@@ -2,6 +2,7 @@ use leptos::{prelude::*};
 use crate::reaction::utils::{to_minuts_and_seconds, invoke};
 use serde::{Deserialize, Serialize};
 use leptos::task::spawn_local;
+use crate::reaction::sound::types::SoundSignalItem;
 
 use icondata::Icon; 
 
@@ -52,11 +53,11 @@ impl Eq for SoundButton {}
 
 #[derive(Debug, Clone, Deserialize, Serialize, Default)] 
 pub struct UserOptions{
-    pub sounds: Vec<String>,
+    pub sounds: Vec<SoundSignalItem>,
     pub round_count: i64,
     pub prepare_time: i64,
     pub round_time: i64,
-    pub on_touch: i64,
+    pub on_touch: bool,
     pub rest_time: i64,
     pub signal_variants: Option<i32>,
     pub signal_freq: f64,
@@ -66,11 +67,11 @@ pub struct UserOptions{
 impl UserOptions {
     pub fn new()-> Self {
         Self {
-            sounds: Vec::<String>::new(),
+            sounds: Vec::<SoundSignalItem>::new(),
             prepare_time: 5,
             round_count: 1, // если один раунд, то отдых не нужен
             round_time: 60,
-            on_touch: 0,
+            on_touch: false,
             rest_time: 10,
             signal_variants: Some(0),
             signal_freq: 3.0,
@@ -138,3 +139,4 @@ impl UserExerciseContext {
         self.selected_exercise.set(None);
     }
 }
+

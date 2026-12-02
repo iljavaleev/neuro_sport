@@ -1,4 +1,3 @@
-use sqlx::{SqlitePool};
 use tauri::State;
 use crate::state::AppState;
 use crate::types::UserExercise;

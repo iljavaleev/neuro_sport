@@ -8,11 +8,10 @@ use log::{error, info};
 use tauri::{AppHandle, State, Emitter};
 use tauri_plugin_fs::FsExt;
 use crate::state::AppState;
-use crate::types::{UserOptions, ToFrontMessage, TouchOption};
+use crate::types::{UserOptions, ToFrontMessage};
 use crate::utils::{get_random_delay_20, RESOURCE_DIR};
-
 use std::convert::TryFrom;
-use num_enum::TryFromPrimitive;
+
 
 
 pub fn load_sound_from_resources(app: &AppHandle, file_path: &str) -> Result<Vec<u8>, String> {
@@ -97,11 +96,7 @@ pub async fn start_play_sound_round(
         Box::new(|| { options.signal_freq as f64 })
     };
 
-    let Ok(touch_mode) = TouchOption::try_from_primitive(options.on_touch) else {
-        let error = format!("Invalid on_touch value: {}", options.on_touch);
-        error!("{}", error);
-        return Err(error);
-    };
+    let touch_mode = options.on_touch;
     
     tokio::time::sleep(time::Duration::from_secs_f64(0.5)).await;
 
@@ -117,7 +112,7 @@ pub async fn start_play_sound_round(
             }
         }
         
-        if touch_mode == TouchOption::Without{
+        if !touch_mode {
             let mut is_stopped = control.is_stopped.lock().unwrap();
             while is_stopped.load(Ordering::Relaxed) == true {
                 info!("stopped");
@@ -134,7 +129,7 @@ pub async fn start_play_sound_round(
         player.append(source);
 
         
-        if touch_mode == TouchOption::With {
+        if touch_mode{
             app.emit("backend-signal", ToFrontMessage { message: true }).unwrap();
             let t = time::Instant::now();
             {
