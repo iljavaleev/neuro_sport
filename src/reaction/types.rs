@@ -149,3 +149,10 @@ impl UserExerciseContext {
     }
 }
 
+#[derive(Clone, Copy)]
+pub struct RoundCallbacks {
+    pub on_start: Callback<()>,
+    pub on_pause: Callback<()>,
+    pub on_resume: Callback<()>,
+    pub on_abort: Callback<()>,
+}

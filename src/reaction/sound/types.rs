@@ -1,6 +1,6 @@
 use serde::{Deserialize, Serialize};
 use crate::reaction::types::UserExercise;
-
+use leptos::{prelude::*};
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct SoundSignalItem {
@@ -18,4 +18,14 @@ pub enum BackendSignal {
 #[derive(Deserialize)]
 pub struct TauriEvent<T> {
     pub payload: T,
+}
+
+#[slot]
+pub struct BannerZone {
+    pub children: ChildrenFn,
+}
+
+#[slot]
+pub struct TimerZone {
+    pub children: ChildrenFn,
 }

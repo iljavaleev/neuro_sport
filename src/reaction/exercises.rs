@@ -1,4 +1,5 @@
 use leptos::{prelude::*};
+use crate::reaction::types::TimerContext;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub enum ExerciseCategory {
@@ -112,9 +113,18 @@ pub fn ExerciseBanner(exercise_id: u64) -> impl IntoView {
     let default_exercise = ExerciseItem::default();
     let exercise = find_exercise_by_id(exercise_id).unwrap_or(&default_exercise);
     
+    
     let desc = exercise.description;
     let (is_open, set_open) = signal(true);
     let (font_rem, set_font_rem) = signal(0.875_f32);
+
+    if let Some(timer_ctx) = use_context::<RwSignal<TimerContext>>() {
+        Effect::new(move |_| {
+            if timer_ctx.with(|ctx| ctx.view_timer) {
+                set_open.set(false);
+            }
+        });
+    }
 
     view! {
         <div class="task-banner">

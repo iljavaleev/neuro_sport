@@ -1,9 +1,14 @@
 use leptos::prelude::*;
 use leptos::task::spawn_local;
-use serde::Serialize;
 use crate::auth::AuthContext;
 use crate::reaction::types::{UserExerciseContext, UserExercise};
 use crate::reaction::utils::invoke;
+use crate::reaction::types::{TimerContext, TimerStruct, RoundCallbacks};
+use serde::{Deserialize, Serialize};
+use serde_wasm_bindgen::to_value;
+use std::time;
+use leptos::logging::error;
+
 
 use nucleo_matcher::{
     pattern::{AtomKind, CaseMatching, Normalization, Pattern},
@@ -385,6 +390,184 @@ pub fn UserExerciseView(
                     </Show>
                 </div>
             </Show>
+        </div>
+    }
+}
+
+
+#[component]
+pub fn BaseRoundTimer(
+    time_to_count: i64,
+    ended: Option<RwSignal<bool>>,
+    callbacks: RoundCallbacks,
+    children: ChildrenFn,
+) -> impl IntoView {
+    let timer_context =
+        use_context::<RwSignal<TimerContext>>().expect("To find the count signal in context");
+
+    let timer_struct = TimerStruct::new(time_to_count);
+
+    let play_end_sound = move || {
+        spawn_local(async move {
+            #[derive(Serialize, Deserialize)]
+            struct SoundArgs {
+                #[serde(rename = "filePath")]
+                file_path: String,
+            }
+            let args = to_value(&SoundArgs {
+                file_path: "prepare/end_of_round.mp3".to_string(),
+            })
+            .unwrap();
+
+            if let Err(js_error) = invoke("play_sound", args).await {
+                let error_msg: String = serde_wasm_bindgen::from_value(js_error)
+                    .unwrap_or_else(|_| "Unknown Tauri backend error".to_string());
+                error!("{}", error_msg);
+            }
+        });
+    };
+
+    let try_handle: RwSignal<Option<IntervalHandle>> = RwSignal::new(None);
+
+    let interval_cb = move || {
+        if *timer_struct.time_left.read() == 1 {
+            callbacks.on_abort.run(());
+            play_end_sound();
+        }
+        if *timer_struct.time_left.read() > 0 {
+            *timer_struct.time_left.write() = timer_struct.time_left.get() - 1;
+            timer_struct.update_display();
+        }
+
+        if *timer_struct.time_left.read() == 0 {
+            if let Some(handle) = try_handle.try_update(|h| h.take()).flatten() {
+                handle.clear();
+            }
+
+            if timer_context.get_untracked().user_options.round_count > 1 {
+                timer_context.update(|opt| {
+                    opt.user_options.prepare_time = opt.user_options.rest_time;
+                    opt.user_options.round_count -= 1;
+                });
+                if let Some(end) = ended {
+                    end.set(false);
+                }
+            } else {
+                timer_context.update(|opt| opt.view_timer = false);
+            }
+        }
+    };
+
+    try_handle.set(set_interval_with_handle(interval_cb, time::Duration::from_secs(1)).ok());
+    callbacks.on_start.run(());
+
+    on_cleanup(move || {
+        if let Some(handle) = try_handle.try_update(|h| h.take()).flatten() {
+            handle.clear();
+        }
+    });
+
+    let reset_timer = move || {
+        *timer_struct.time_left.write() = time_to_count;
+        timer_struct.update_display();
+    };
+
+    let resume_timer = move || {
+        if let Some(handle) = try_handle.try_update(|h| h.take()).flatten() {
+            handle.clear();
+        }
+        try_handle.set(set_interval_with_handle(interval_cb, time::Duration::from_secs(1)).ok());
+    };
+
+    let buttons_visible = RwSignal::new(false);
+
+    let pause = move || {
+        if let Some(handle) = try_handle.try_update(|h| h.take()).flatten() {
+            handle.clear();
+        }
+        callbacks.on_pause.run(());
+        buttons_visible.set(true);
+    };
+
+    view! {
+        <div class="timer-page-layout">
+            <div class="timer-view-card">
+                <span class="timer-status">
+                    {move || {
+                        if timer_struct.time_left.get() == 0 {
+                            "Раунд завершен"
+                        } else {
+                            "Идет раунд"
+                        }
+                    }}
+                </span>
+
+                <div class="timer-countdown">
+                    {move || format!("{:02}:{:02}", timer_struct.minutes.get(), timer_struct.seconds.get())}
+                </div>
+
+                <Show
+                    when=move || buttons_visible.get()
+                    fallback=move || view! {
+                        <div class="timer-controls-row" style="grid-template-columns: 1fr;">
+                            <button
+                                type="button"
+                                class="btn-primary"
+                                on:click=move |ev| {
+                                    ev.prevent_default();
+                                    pause();
+                                }
+                            >
+                                "Пауза"
+                            </button>
+                        </div>
+                    }
+                >
+                    <div class="timer-controls-row">
+                        <button
+                            type="button"
+                            class="btn-primary"
+                            on:click=move |_| {
+                                resume_timer();
+                                callbacks.on_resume.run(());
+                                buttons_visible.set(false);
+                            }
+                        >
+                            "Продолжить"
+                        </button>
+                        <button
+                            type="button"
+                            class="btn-secondary"
+                            on:click=move |_| {
+                                callbacks.on_abort.run(());
+                                reset_timer();
+                                callbacks.on_start.run(());
+                                resume_timer();
+                                buttons_visible.set(false);
+                            }
+                        >
+                            "Заново"
+                        </button>
+                    </div>
+                    <button
+                        type="button"
+                        class="back-link"
+                        on:click=move |_| {
+                            timer_context.update(|opt| opt.view_timer = false);
+                            if let Some(handle) = try_handle.try_update(|h| h.take()).flatten() {
+                                handle.clear();
+                            }
+                            callbacks.on_abort.run(());
+                        }
+                    >
+                        "Вернуться к настройкам"
+                    </button>
+                </Show>
+            </div>
+
+            <div class="action-wrapper">
+                {children()}
+            </div>
         </div>
     }
 }
