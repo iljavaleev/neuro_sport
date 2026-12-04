@@ -8,11 +8,10 @@ use log::{error, info};
 use tauri::{AppHandle, State, Emitter};
 use tauri_plugin_fs::FsExt;
 use crate::state::AppState;
-use crate::types::{UserOptions, ToFrontMessage, TouchOption};
+use crate::types::{UserOptions, BackendSignal};
 use crate::utils::{get_random_delay_20, RESOURCE_DIR};
-
 use std::convert::TryFrom;
-use num_enum::TryFromPrimitive;
+
 
 
 pub fn load_sound_from_resources(app: &AppHandle, file_path: &str) -> Result<Vec<u8>, String> {
@@ -97,11 +96,7 @@ pub async fn start_play_sound_round(
         Box::new(|| { options.signal_freq as f64 })
     };
 
-    let Ok(touch_mode) = TouchOption::try_from_primitive(options.on_touch) else {
-        let error = format!("Invalid on_touch value: {}", options.on_touch);
-        error!("{}", error);
-        return Err(error);
-    };
+    let touch_mode = options.on_touch;
     
     tokio::time::sleep(time::Duration::from_secs_f64(0.5)).await;
 
@@ -116,8 +111,9 @@ pub async fn start_play_sound_round(
                 return Ok(()); 
             }
         }
-        
-        if touch_mode == TouchOption::Without{
+        let idx = get_idx();
+        if !touch_mode {
+            let _ = app.emit("backend-signal", BackendSignal::ShowMovement { idx });
             let mut is_stopped = control.is_stopped.lock().unwrap();
             while is_stopped.load(Ordering::Relaxed) == true {
                 info!("stopped");
@@ -125,7 +121,9 @@ pub async fn start_play_sound_round(
             }
         }
         
-        let bytes_slice = sources[get_idx()].clone();
+        
+        let bytes_slice = sources[idx].clone();
+        
         let cursor = Cursor::new(bytes_slice);
         let source = Decoder::new(cursor).map_err(|e| {
             error!("Error decoding audio: {e}");
@@ -134,8 +132,8 @@ pub async fn start_play_sound_round(
         player.append(source);
 
         
-        if touch_mode == TouchOption::With {
-            app.emit("backend-signal", ToFrontMessage { message: true }).unwrap();
+        if touch_mode{
+            app.emit("backend-signal", BackendSignal::WaitTouch { idx }).unwrap();
             let t = time::Instant::now();
             {
                 let mut is_stopped = control.is_stopped.lock().unwrap();    

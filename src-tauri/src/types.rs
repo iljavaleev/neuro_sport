@@ -13,10 +13,13 @@ pub struct UserExercise {
 }
 
 
-#[derive(Serialize, Clone)]
-pub struct ToFrontMessage {
-    pub message: bool,
+#[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(tag = "kind", content = "data")]
+pub enum BackendSignal {
+    ShowMovement { idx: usize },
+    WaitTouch { idx: usize },
 }
+
 
 #[derive(Debug, Clone, Deserialize)] 
 pub struct UserOptions{
@@ -24,19 +27,12 @@ pub struct UserOptions{
     pub round_count: i64,
     pub prepare_time: i64,
     pub round_time: i64,
-    pub on_touch: i64,
+    pub on_touch: bool,
     pub rest_time: i64,
     pub signal_variants: Option<i32>,
     pub signal_freq: f64,
 }
 
-
-#[derive(Debug, PartialEq, TryFromPrimitive)]
-#[repr(i64)]
-pub enum TouchOption {
-    Without = 0,
-    With = 1,
-}
 
 #[derive(Debug, Serialize, Deserialize,)]
 pub struct User {

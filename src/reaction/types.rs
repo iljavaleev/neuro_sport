@@ -3,7 +3,6 @@ use crate::reaction::utils::{to_minuts_and_seconds, invoke};
 use serde::{Deserialize, Serialize};
 use leptos::task::spawn_local;
 
-use icondata::Icon; 
 
 #[derive(Debug, Clone, Copy)]
 pub struct TimerStruct{
@@ -35,53 +34,16 @@ impl TimerStruct{
  
 }
 
-#[derive(Clone)]
-pub struct SoundButton {
-    pub icon: &'static Icon,
-    pub style: &'static str,
-    pub path: String,
-}
-
-impl PartialEq for SoundButton {
-    fn eq(&self, other: &SoundButton) -> bool { 
-        self.icon == other.icon && self.path == other.path 
-    }
-}
-
-impl Eq for SoundButton {}
-
-#[derive(Debug, Clone, Deserialize, Serialize, Default)] 
-pub struct UserOptions{
-    pub sounds: Vec<String>,
+#[derive(Clone, Default, Deserialize, Serialize)]
+pub struct BaseTimerContext {
     pub round_count: i64,
     pub prepare_time: i64,
     pub round_time: i64,
-    pub on_touch: i64,
     pub rest_time: i64,
-    pub signal_variants: Option<i32>,
-    pub signal_freq: f64,
-}
-
-
-impl UserOptions {
-    pub fn new()-> Self {
-        Self {
-            sounds: Vec::<String>::new(),
-            prepare_time: 5,
-            round_count: 1, // если один раунд, то отдых не нужен
-            round_time: 60,
-            on_touch: 0,
-            rest_time: 10,
-            signal_variants: Some(0),
-            signal_freq: 3.0,
-        }
-    }
-}
-
-#[derive(Clone)]
-pub struct TimerContext {
-    pub user_options: UserOptions,
     pub view_timer: bool,
+    pub signal_variants: Option<i32>,
+    pub on_touch: bool,
+    pub signal_freq: f64
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
@@ -137,4 +99,12 @@ impl UserExerciseContext {
         self.exercises.set(Vec::new());
         self.selected_exercise.set(None);
     }
+}
+
+#[derive(Clone, Copy)]
+pub struct RoundCallbacks {
+    pub on_start: Callback<()>,
+    pub on_pause: Callback<()>,
+    pub on_resume: Callback<()>,
+    pub on_abort: Callback<()>,
 }

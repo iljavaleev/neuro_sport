@@ -1,4 +1,21 @@
 use leptos::{prelude::*};
+use crate::reaction::types::BaseTimerContext;
+
+#[repr(u64)]
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum ExerciseId {
+    DoBySignal = 1001,
+    // Будущие упражнения:
+    // SoundTouchReaction = 1002,
+    // RememberSequence = 2001,
+}
+
+impl ExerciseId {
+    pub const fn as_u64(self) -> u64 {
+        self as u64
+    }
+}
+
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub enum ExerciseCategory {
@@ -52,8 +69,8 @@ impl ExerciseDescription {
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub struct ExerciseItem {
-    pub id: u64,              
-    pub category: ExerciseCategory,      
+    pub id: ExerciseId,
+    pub category: ExerciseCategory,
     pub description: ExerciseDescription,
     pub collect_stats: bool,
 }
@@ -62,7 +79,7 @@ pub struct ExerciseItem {
 impl Default for ExerciseItem{
     fn default() -> Self{
         Self{
-            id: 0000,
+            id: ExerciseId::DoBySignal,
             category: ExerciseCategory::Attention,
             description: ExerciseDescription::default(),
             collect_stats: false,
@@ -73,7 +90,7 @@ impl Default for ExerciseItem{
 
 pub const ALL_EXERCISES: &[ExerciseItem] = &[
     ExerciseItem {
-        id: 1001,
+        id: ExerciseId::DoBySignal,
         category: ExerciseCategory::SoundTimer,
         description: ExerciseDescription{
             title: "Делай по сигналу!",
@@ -102,19 +119,30 @@ pub fn get_exercises_by_category(category: ExerciseCategory) -> Vec<&'static Exe
 }
 
 
-pub fn find_exercise_by_id(id: u64) -> Option<&'static ExerciseItem> {
-    ALL_EXERCISES.iter().find(|ex| ex.id == id)
+pub fn find_exercise(id: ExerciseId) -> &'static ExerciseItem {
+    ALL_EXERCISES
+        .iter()
+        .find(|ex| ex.id == id)
+        .expect("ExerciseId must exist in ALL_EXERCISES")
 }
 
 
 #[component]
-pub fn ExerciseBanner(exercise_id: u64) -> impl IntoView {
-    let default_exercise = ExerciseItem::default();
-    let exercise = find_exercise_by_id(exercise_id).unwrap_or(&default_exercise);
+pub fn ExerciseBanner(exercise_id: ExerciseId) -> impl IntoView {
     
+    let exercise = find_exercise(exercise_id);
     let desc = exercise.description;
+
     let (is_open, set_open) = signal(true);
     let (font_rem, set_font_rem) = signal(0.875_f32);
+
+    if let Some(timer_ctx) = use_context::<RwSignal<BaseTimerContext>>() {
+        Effect::new(move |_| {
+            if timer_ctx.with(|ctx| ctx.view_timer) {
+                set_open.set(false);
+            }
+        });
+    }
 
     view! {
         <div class="task-banner">
