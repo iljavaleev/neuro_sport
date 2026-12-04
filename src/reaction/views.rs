@@ -2,7 +2,6 @@ use leptos::prelude::*;
 use leptos::task::spawn_local;
 use crate::auth::AuthContext;
 use crate::reaction::utils::invoke;
-use crate::reaction::sound::types::SoundTimerContext;
 use crate::reaction::types::{BaseTimerContext, RoundCallbacks, TimerStruct, UserExercise, UserExerciseContext};
 use serde::{Deserialize, Serialize};
 use serde_wasm_bindgen::to_value;
