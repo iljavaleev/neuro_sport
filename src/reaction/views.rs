@@ -1,9 +1,9 @@
 use leptos::prelude::*;
 use leptos::task::spawn_local;
 use crate::auth::AuthContext;
-use crate::reaction::types::{UserExerciseContext, UserExercise};
 use crate::reaction::utils::invoke;
-use crate::reaction::types::{TimerContext, TimerStruct, RoundCallbacks};
+use crate::reaction::sound::types::SoundTimerContext;
+use crate::reaction::types::{BaseTimerContext, RoundCallbacks, TimerStruct, UserExercise, UserExerciseContext};
 use serde::{Deserialize, Serialize};
 use serde_wasm_bindgen::to_value;
 use std::time;
@@ -69,9 +69,7 @@ pub fn UserExerciseView(
         let mut scored: Vec<(u32, UserExercise)> = all
             .into_iter()
             .filter_map(|ex| {
-                // Конвертируем строку в UTF-32 (важно для корректной работы с кириллицей)
                 let haystack = Utf32Str::new(&ex.name, &mut buf);
-                // Если совпадение найдено, возвращаем (оценка_релевантности, упражнение)
                 pattern.score(haystack, &mut matcher).map(|score| (score, ex))
             })
             .collect();
@@ -394,6 +392,75 @@ pub fn UserExerciseView(
     }
 }
 
+#[component]
+pub fn Timer(time_to_count: i64, ended: Option<RwSignal<bool>>) -> impl IntoView {
+    let timer_struct = TimerStruct::new(time_to_count);
+
+    let play_sound = move || {
+        spawn_local(async move {
+            #[derive(Serialize, Deserialize)]
+            struct SoundArgs {
+                #[serde(rename = "filePath")]
+                file_path: String,
+            }
+
+            let args = to_value(&SoundArgs {
+                file_path: "prepare/prepare_timer.mp3".to_string(),
+            })
+            .unwrap();
+
+            if let Err(js_error) = invoke("play_sound", args).await {
+                let error_msg: String = serde_wasm_bindgen::from_value(js_error)
+                    .unwrap_or_else(|_| "Unknown Tauri backend error".to_string());
+                error!("{}", error_msg);
+            }
+        });
+    };
+
+    let try_handle: RwSignal<Option<IntervalHandle>> = RwSignal::new(None);
+
+    let interval_cb = move || {
+        if *timer_struct.time_left.read() == 4 {
+            play_sound();
+        }
+
+        if *timer_struct.time_left.read() > 0 {
+            *timer_struct.time_left.write() = timer_struct.time_left.get() - 1;
+            timer_struct.update_display();
+        }
+
+        if *timer_struct.time_left.read() == 0 {
+            if let Some(handle) = try_handle.try_update(|h| h.take()).flatten() {
+                handle.clear();
+            }
+            if let Some(end) = ended {
+                end.set(true);
+            }
+        }
+    };
+
+    try_handle.set(set_interval_with_handle(interval_cb, time::Duration::from_secs(1)).ok());
+
+    if try_handle.get_untracked().is_none() {
+        return view! { <div>"Something went wrong"</div> }.into_any();
+    }
+
+    on_cleanup(move || {
+        if let Some(handle) = try_handle.try_update(|h| h.take()).flatten() {
+            handle.clear();
+        }
+    });
+
+    view! {
+        <div class="timer-view-card">
+            <div class="timer-countdown">
+                {move || format!("{:02}:{:02}", timer_struct.minutes.get(), timer_struct.seconds.get())}
+            </div>
+        </div>
+    }
+    .into_any()
+}
+
 
 #[component]
 pub fn BaseRoundTimer(
@@ -403,7 +470,7 @@ pub fn BaseRoundTimer(
     children: ChildrenFn,
 ) -> impl IntoView {
     let timer_context =
-        use_context::<RwSignal<TimerContext>>().expect("To find the count signal in context");
+        use_context::<RwSignal<BaseTimerContext>>().expect("To find the count signal in context");
 
     let timer_struct = TimerStruct::new(time_to_count);
 
@@ -444,10 +511,10 @@ pub fn BaseRoundTimer(
                 handle.clear();
             }
 
-            if timer_context.get_untracked().user_options.round_count > 1 {
+            if timer_context.get_untracked().round_count > 1 {
                 timer_context.update(|opt| {
-                    opt.user_options.prepare_time = opt.user_options.rest_time;
-                    opt.user_options.round_count -= 1;
+                    opt.prepare_time = opt.rest_time;
+                    opt.round_count -= 1;
                 });
                 if let Some(end) = ended {
                     end.set(false);

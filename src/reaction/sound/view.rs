@@ -1,6 +1,5 @@
 use leptos::{prelude::*};
-use crate::reaction::SoundTimer;
-use crate::reaction::types::{SoundButton, TimerContext, UserOptions, UserExercise};
+use crate::reaction::types::{UserExercise, RoundCallbacks, BaseTimerContext};
 use leptos_icons::{Icon};
 use std::sync::LazyLock;
 use std::collections::HashMap;
@@ -8,11 +7,14 @@ use crate::utils::on_key_down;
 use crate::reaction::views::UserExerciseView;
 use leptos::logging::error;
 use crate::view::{CollapsiblePanel, SignalCollapsibleCard};
-use crate::reaction::sound::types::SoundSignalItem;
-use crate::reaction::sound::types::{BackendSignal, TauriEvent, BannerZone, TimerZone};
-use crate::reaction::utils::{tauri_listen};
+use crate::reaction::sound::types::{SoundTimerContext, BackendSignal, TauriEvent, BannerZone, TimerZone, SoundSignalItem, SoundButton, UserOptions};
+use crate::reaction::utils::{tauri_listen, invoke, invoke_no_args};
 use wasm_bindgen::{prelude::*, JsCast, JsValue};
 use wasm_bindgen_futures::spawn_local;
+
+use serde::{Serialize};
+
+use crate::reaction::views::{BaseRoundTimer, Timer};
 
 
 static DIRECTIONS_SOUNDS: LazyLock<Vec<SoundButton>> = LazyLock::new(|| {
@@ -46,18 +48,26 @@ pub fn SoundTimerComponent(
     banner_zone: BannerZone, 
     timer_zone: TimerZone,
     on_touch: bool) -> impl IntoView{
-    let timer_context = TimerContext{
-        user_options: UserOptions::new(),
-        view_timer: false,
-    };
     
-    let timer_context_signal = RwSignal::new(timer_context);
-    provide_context(timer_context_signal);
+    let base_ctx = RwSignal::new(BaseTimerContext{
+        prepare_time: 5,
+        round_count: 1,
+        round_time: 60,
+        on_touch: false,
+        rest_time: 10,
+        signal_variants: Some(0),
+        signal_freq: 3.0,
+        view_timer: false,
+    });
+    provide_context(base_ctx);
+    
+    let timer_ctx = RwSignal::new(SoundTimerContext::new());
+    provide_context(timer_ctx);
 
     view! {
         {(banner_zone.children)()}
         <Show
-            when=move || {  (*timer_context_signal.read()).view_timer == true }
+            when=move || {  (*base_ctx.read()).view_timer == true }
             fallback=move || view! { <SoundOptions on_touch=on_touch/> }
         >
             {
@@ -74,10 +84,13 @@ pub fn SoundTimerComponent(
 
 #[component]
 pub fn SoundOptions(on_touch: bool) -> impl IntoView {
-    let timer_context = use_context::<RwSignal<TimerContext>>()
+    let timer_context = use_context::<RwSignal<SoundTimerContext>>()
         .expect("To find the count signal in context");
 
-    timer_context.write().user_options.on_touch = on_touch;
+    let base_context = use_context::<RwSignal<BaseTimerContext>>()
+        .expect("To find the count signal in context");
+
+    base_context.write().on_touch = on_touch;
 
     let (category, set_category) = signal(0);
     
@@ -102,7 +115,9 @@ pub fn SoundOptions(on_touch: bool) -> impl IntoView {
         });
 
         timer_context.update(|ctx| {
-            ctx.user_options.sounds = sounds;
+            ctx.sounds = sounds;
+        });
+        base_context.update(|ctx| {
             ctx.view_timer = true;
         });
     }; 
@@ -212,9 +227,9 @@ pub fn SoundOptions(on_touch: bool) -> impl IntoView {
                         <label>"Время на подготовку"</label>
                         <input 
                             type="number"
-                            prop:value=move || timer_context.read().user_options.prepare_time
+                            prop:value=move || base_context.read().prepare_time
                             on:input:target=move |ev| {
-                                timer_context.write().user_options.prepare_time = 
+                                base_context.write().prepare_time = 
                                     ev.target().value().parse::<i64>().unwrap_or(0);
                             }
                         />
@@ -223,9 +238,9 @@ pub fn SoundOptions(on_touch: bool) -> impl IntoView {
                         <label>"Количество раундов"</label>
                         <input 
                             type="number"
-                            prop:value=move || timer_context.read().user_options.round_count
+                            prop:value=move || base_context.read().round_count
                             on:input:target=move |ev| {
-                                timer_context.write().user_options.round_count = 
+                                base_context.write().round_count = 
                                     ev.target().value().parse::<i64>().unwrap_or(0);
                             }
                         />
@@ -234,9 +249,9 @@ pub fn SoundOptions(on_touch: bool) -> impl IntoView {
                         <label>"Длительность раунда"</label>
                         <input 
                             type="number"
-                            prop:value=move || timer_context.read().user_options.round_time
+                            prop:value=move || base_context.read().round_time
                             on:input:target=move |ev| {
-                                timer_context.write().user_options.round_time = 
+                                base_context.write().round_time = 
                                     ev.target().value().parse::<i64>().unwrap_or(0);
                             }
                         />
@@ -248,9 +263,9 @@ pub fn SoundOptions(on_touch: bool) -> impl IntoView {
                         <label>"Отдых между раундами"</label>
                         <input 
                             type="number"
-                            prop:value=move || timer_context.read().user_options.rest_time
+                            prop:value=move || base_context.read().rest_time
                             on:input:target=move |ev| {
-                                timer_context.write().user_options.rest_time = 
+                                base_context.write().rest_time = 
                                     ev.target().value().parse::<i64>().unwrap_or(0);
                             }
                         />
@@ -262,9 +277,9 @@ pub fn SoundOptions(on_touch: bool) -> impl IntoView {
                             type="number" 
                             step="0.1" 
                             placeholder="3.0"
-                            prop:value=move || timer_context.read().user_options.signal_freq
+                            prop:value=move || base_context.read().signal_freq
                             on:input:target=move |ev| {
-                                timer_context.write().user_options.signal_freq = 
+                                base_context.write().signal_freq = 
                                     ev.target().value().parse::<f64>().unwrap_or(0.0);
                             }
                         />
@@ -277,10 +292,10 @@ pub fn SoundOptions(on_touch: bool) -> impl IntoView {
                             <input
                                 type="checkbox"
                                 class="checkbox"
-                                prop:checked=move || timer_context.read().user_options.signal_variants == Some(1)
+                                prop:checked=move || base_context.read().signal_variants == Some(1)
                                 on:change:target=move |ev| {
                                     let is_checked = ev.target().checked();
-                                    timer_context.write().user_options.signal_variants = 
+                                    base_context.write().signal_variants = 
                                         Some(if is_checked { 1 } else { 0 });
                                 }
                             />
@@ -307,7 +322,97 @@ pub fn SoundOptions(on_touch: bool) -> impl IntoView {
 }
 }
 
+#[component]
+pub fn SoundTimer(children: ChildrenFn) -> impl IntoView {
+    let ended = RwSignal::new(false);
 
+    let timer_context = use_context::<RwSignal<SoundTimerContext>>()
+        .expect("To find the count signal in context");
+    let base_context = use_context::<RwSignal<BaseTimerContext>>()
+        .expect("To find the count signal in context");
+    
+    let sound_callbacks = RoundCallbacks {
+        on_start: Callback::new(move |_| {
+            spawn_local(async move {
+                #[derive(Serialize)]
+                struct RoundSoundArgs {
+                    options: UserOptions,
+                }
+
+                 let user_options = UserOptions { 
+                    sound_part: timer_context.get_untracked(), 
+                    base_part: base_context.get_untracked() 
+                };
+
+                let serializer = 
+                    serde_wasm_bindgen::Serializer::new().serialize_maps_as_objects(true);
+                let args = RoundSoundArgs { options: user_options }.serialize(&serializer).unwrap();
+
+                
+                if let Err(js_error) = invoke("start_play_sound_round", args).await {
+                    let error_msg: String = serde_wasm_bindgen::from_value(js_error)
+                        .unwrap_or_else(|_| "Unknown Tauri backend error".to_string());
+                    error!("{}", error_msg);
+                }
+            });
+        }),
+
+        on_pause: Callback::new(move |_| {
+            spawn_local(async move {
+                if let Err(js_error) = invoke_no_args("pause_play_sound_round").await {
+                    let error_msg: String = serde_wasm_bindgen::from_value(js_error)
+                        .unwrap_or_else(|_| "Unknown Tauri backend error".to_string());
+                    error!("{}", error_msg);
+                }
+            });
+        }),
+
+        on_resume: Callback::new(move |_| {
+            spawn_local(async move {
+                if let Err(js_error) = invoke_no_args("resume_play_sound_round").await {
+                    let error_msg: String = serde_wasm_bindgen::from_value(js_error)
+                        .unwrap_or_else(|_| "Unknown Tauri backend error".to_string());
+                    error!("{}", error_msg);
+                }
+            });
+        }),
+
+        on_abort: Callback::new(move |_| {
+            spawn_local(async move {
+                if let Err(js_error) = invoke_no_args("abort_play_sound_round").await {
+                    let error_msg: String = serde_wasm_bindgen::from_value(js_error)
+                        .unwrap_or_else(|_| "Unknown Tauri backend error".to_string());
+                    error!("{}", error_msg);
+                }
+            });
+        }),
+    };
+
+    view! {
+        <Show
+            when=move || ended.get()
+            fallback=move || view! {
+                <Timer
+                    time_to_count=base_context.get_untracked().prepare_time
+                    ended=Some(ended)
+                />
+            }
+        >
+           {
+                let children = children.clone();
+                view! {
+                    <BaseRoundTimer
+                        time_to_count=base_context.get_untracked().round_time
+                        ended=Some(ended)
+                        callbacks=sound_callbacks
+                    >
+                        {children()}
+                    </BaseRoundTimer>
+                }
+            }
+        </Show>
+    }
+}
 
 #[component]
 pub fn ClickView(
@@ -356,11 +461,10 @@ pub fn ClickView(
     }
 }
 
-
 #[component]
 pub fn MovementView() -> impl IntoView {
     let timer_context =
-        use_context::<RwSignal<TimerContext>>().expect("TimerContext not found");
+        use_context::<RwSignal<SoundTimerContext>>().expect("SoundTimerContext not found");
 
     let active_signal = RwSignal::new(Option::<(u64, String)>::None);
     let tick_counter = RwSignal::new(0_u64);
@@ -374,8 +478,7 @@ pub fn MovementView() -> impl IntoView {
                     };
 
                     let movement_name = timer_context.with_untracked(|ctx| {
-                        ctx.user_options
-                            .sounds
+                        ctx.sounds
                             .get(idx)
                             .and_then(|item| item.exercise.as_ref().map(|ex| ex.name.clone()))
                     });

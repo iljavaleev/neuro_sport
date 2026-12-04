@@ -1,10 +1,8 @@
 use leptos::{prelude::*};
 use crate::reaction::utils::{to_minuts_and_seconds, invoke};
-use serde::{Deserialize, Serialize, Serializer};
+use serde::{Deserialize, Serialize};
 use leptos::task::spawn_local;
-use crate::reaction::sound::types::SoundSignalItem;
 
-use icondata::Icon; 
 
 #[derive(Debug, Clone, Copy)]
 pub struct TimerStruct{
@@ -36,62 +34,16 @@ impl TimerStruct{
  
 }
 
-#[derive(Clone)]
-pub struct SoundButton {
-    pub icon: &'static Icon,
-    pub style: &'static str,
-    pub path: String,
-}
-
-impl PartialEq for SoundButton {
-    fn eq(&self, other: &SoundButton) -> bool { 
-        self.icon == other.icon && self.path == other.path 
-    }
-}
-
-impl Eq for SoundButton {}
-
-fn serialize_sound_paths<S>(items: &[SoundSignalItem], serializer: S) -> Result<S::Ok, S::Error>
-where
-    S: Serializer,
-{
-    let paths: Vec<&str> = items.iter().map(|i| i.sound_path.as_str()).collect();
-    paths.serialize(serializer)
-}
-
-#[derive(Debug, Clone, Deserialize, Serialize, Default)] 
-pub struct UserOptions {
-    #[serde(serialize_with = "serialize_sound_paths")]
-    pub sounds: Vec<SoundSignalItem>,
+#[derive(Clone, Default, Deserialize, Serialize)]
+pub struct BaseTimerContext {
     pub round_count: i64,
     pub prepare_time: i64,
     pub round_time: i64,
-    pub on_touch: bool,
     pub rest_time: i64,
-    pub signal_variants: Option<i32>,
-    pub signal_freq: f64,
-}
-
-
-impl UserOptions {
-    pub fn new()-> Self {
-        Self {
-            sounds: Vec::<SoundSignalItem>::new(),
-            prepare_time: 5,
-            round_count: 1, // если один раунд, то отдых не нужен
-            round_time: 60,
-            on_touch: false,
-            rest_time: 10,
-            signal_variants: Some(0),
-            signal_freq: 3.0,
-        }
-    }
-}
-
-#[derive(Clone)]
-pub struct TimerContext {
-    pub user_options: UserOptions,
     pub view_timer: bool,
+    pub signal_variants: Option<i32>,
+    pub on_touch: bool,
+    pub signal_freq: f64
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]

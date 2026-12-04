@@ -1,5 +1,5 @@
 use leptos::{prelude::*};
-use crate::reaction::types::TimerContext;
+use crate::reaction::{sound::types::SoundTimerContext, types::BaseTimerContext};
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub enum ExerciseCategory {
@@ -118,7 +118,7 @@ pub fn ExerciseBanner(exercise_id: u64) -> impl IntoView {
     let (is_open, set_open) = signal(true);
     let (font_rem, set_font_rem) = signal(0.875_f32);
 
-    if let Some(timer_ctx) = use_context::<RwSignal<TimerContext>>() {
+    if let Some(timer_ctx) = use_context::<RwSignal<BaseTimerContext>>() {
         Effect::new(move |_| {
             if timer_ctx.with(|ctx| ctx.view_timer) {
                 set_open.set(false);
