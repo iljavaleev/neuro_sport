@@ -106,3 +106,27 @@ impl Serialize for SoundTimerContext {
         state.end()
     }
 }
+
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct SavedTimeSettings {
+    pub round_count: i64,
+    pub prepare_time: i64,
+    pub round_time: i64,
+    pub rest_time: i64,
+    pub signal_variants: Option<i32>,
+    pub signal_freq: f64,
+}
+
+impl From<&BaseTimerContext> for SavedTimeSettings {
+    fn from(ctx: &BaseTimerContext) -> Self {
+        Self {
+            round_count: ctx.round_count,
+            prepare_time: ctx.prepare_time,
+            round_time: ctx.round_time,
+            rest_time: ctx.rest_time,
+            signal_variants: ctx.signal_variants,
+            signal_freq: ctx.signal_freq,
+        }
+    }
+}

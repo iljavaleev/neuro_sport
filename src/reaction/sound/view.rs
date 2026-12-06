@@ -11,6 +11,9 @@ use crate::reaction::sound::types::{SoundTimerContext, BackendSignal, TauriEvent
 use crate::reaction::utils::{tauri_listen, invoke, invoke_no_args};
 use wasm_bindgen::{prelude::*, JsCast, JsValue};
 use wasm_bindgen_futures::spawn_local;
+use std::collections::HashSet;
+use crate::auth::AuthContext;
+use crate::reaction::sound::utils::{save_time_settings, load_time_settings};
 
 use serde::{Serialize};
 
@@ -49,61 +52,61 @@ pub static DISTRACTORS_MAP: LazyLock<HashMap<&'static str, &'static [&'static st
             // --- Направления (DIRECTIONS_SOUNDS) ---
             ("directions/north_west.mp3", &[
                 // Например: "северо-запад" -> "северо-запах", "серо-занят"
-                "noise/north_west_1.mp3",
+                "noise/north_westn.mp3",
             ][..]),
             ("directions/north_east.mp3", &[
                 // Например: "северо-восток" -> "северо-росток", "серо-восток"
-                "noise/north_east_1.mp3",
+                "noise/north_eastn.mp3",
             ][..]),
             ("directions/south_east.mp3", &[
                 // Например: "юго-восток" -> "юный-росток", "юго-поток"
-                "noise/south_east_1.mp3",
+                "noise/south_eastn.mp3",
             ][..]),
             ("directions/south_west.mp3", &[
                 // Например: "юго-запад" -> "юго-запах", "юный-запад"
-                "noise/south_west_1.mp3",
+                "noise/south_westn.mp3",
             ][..]),
             ("directions/north.mp3", &[
                 // Например: "север" -> "веер", "сквер"
-                "noise/north_1.mp3",
+                "noise/northn.mp3",
             ][..]),
             ("directions/west.mp3", &[
                 // Например: "запад" -> "запах", "запас"
-                "noise/west_1.mp3",
+                "noise/westn.mp3",
             ][..]),
             ("directions/east.mp3", &[
                 // Например: "восток" -> "росток", "поток"
-                "noise/east_1.mp3",
+                "noise/eastn.mp3",
             ][..]),
             ("directions/south.mp3", &[
                 // Например: "юг" -> "луг", "друг"
-                "noise/south_1.mp3",
+                "noise/southn.mp3",
             ][..]),
 
             // --- Цвета (COLORS_SOUNDS) ---
             ("colors/red.mp3", &[
                 // Например: "красный" -> "классный", "ясный"
-                "noise/red_1.mp3",
+                "noise/redn.mp3",
             ][..]),
             ("colors/blue.mp3", &[
                 // Например: "синий" -> "сильный", "зимний"
-                "noise/blue_1.mp3",
+                "noise/bluen.mp3",
             ][..]),
             ("colors/black.mp3", &[
                 // Например: "чёрный" -> "тёртый", "горный"
-                "noise/black_1.mp3",
+                "noise/blackn.mp3",
             ][..]),
             ("colors/green.mp3", &[
                 // Например: "зелёный" -> "солёный", "варёный"
-                "noise/green_1.mp3",
+                "noise/greenn.mp3",
             ][..]),
             ("colors/yellow.mp3", &[
                 // Например: "жёлтый" -> "жёсткий", "шёпот"
-                "noise/yellow_1.mp3",
+                "noise/yellown.mp3",
             ][..]),
             ("colors/grey.mp3", &[
                 // Например: "серый" -> "смелый", "целый"
-                "noise/grey_1.mp3",
+                "noise/greyn.mp3",
             ][..]),
         ])
     });
@@ -114,17 +117,32 @@ pub fn SoundTimerComponent(
     banner_zone: BannerZone, 
     timer_zone: TimerZone,
     on_touch: bool) -> impl IntoView{
-    
-    let base_ctx = RwSignal::new(BaseTimerContext{
-        prepare_time: 5,
-        round_count: 1,
-        round_time: 60,
-        on_touch: false,
-        rest_time: 10,
-        signal_variants: Some(0),
-        signal_freq: 3.0,
-        view_timer: false,
-    });
+
+    let auth_ctx = use_context::<AuthContext>().expect("AuthContext not found");
+    let initial_base = match auth_ctx.get_user_id().and_then(|uid| load_time_settings(&uid, "sound")) {
+        Some(saved) => BaseTimerContext {
+            round_count: saved.round_count,
+            prepare_time: saved.prepare_time,
+            round_time: saved.round_time,
+            rest_time: saved.rest_time,
+            signal_variants: saved.signal_variants,
+            signal_freq: saved.signal_freq,
+            on_touch,
+            view_timer: false,
+        },
+        None => BaseTimerContext {
+            prepare_time: 5,
+            round_count: 1,
+            round_time: 60,
+            on_touch,
+            rest_time: 10,
+            signal_variants: Some(0),
+            signal_freq: 3.0,
+            view_timer: false,
+        },
+    };
+
+    let base_ctx = RwSignal::new(initial_base);
     provide_context(base_ctx);
     
     let timer_ctx = RwSignal::new(SoundTimerContext::new());
@@ -170,7 +188,57 @@ pub fn SoundOptions(on_touch: bool) -> impl IntoView {
         }
     };
 
+    let validation_error = RwSignal::new(Option::<String>::None);
+
     let submit = move ||{
+        let is_empty = selected_signals.with_untracked(|dict| dict.is_empty());
+        if is_empty {
+            validation_error.set(Some("Выберите хотя бы один звуковой стимул".to_string()));
+            return;
+        }
+
+        let has_missing_exercises = selected_signals.with_untracked(|dict| {
+            dict.values().any(|ex| ex.is_none())
+        });
+        if has_missing_exercises {
+            validation_error.set(Some("Укажите движение для каждого выбранного стимула".to_string()));
+            return;
+        }
+
+        let is_time_valid = base_context.with_untracked(|ctx| ctx.round_time > 0 && ctx.round_count > 0);
+        if !is_time_valid {
+            validation_error.set(Some("Время раунда и количество раундов должны быть больше 0".to_string()));
+            return;
+        }
+
+        let has_duplicates = selected_signals.with_untracked(|dict| {
+            let mut seen_ids = HashSet::with_capacity(dict.len());
+            for ex_opt in dict.values() {
+                if let Some(ex) = ex_opt {
+                    if !seen_ids.insert(ex.id) {
+                        return true;
+                    }
+                }
+            }
+            false
+        });
+
+        if has_duplicates {
+            validation_error.set(Some(
+                "Для каждого стимула должно быть выбрано разное движение".to_string(),
+            ));
+            return;
+        }
+
+        validation_error.set(None);
+
+        let auth_ctx = use_context::<AuthContext>().expect("AuthContext not found");
+        if let Some(user_id) = auth_ctx.get_user_id() {
+            base_context.with_untracked(|ctx| {
+                save_time_settings(&user_id, "sound", ctx);
+            });
+        }
+
         let mut noise_sounds: Vec<&'static str> = Vec::new();
 
         let sounds: Vec<SoundSignalItem> = selected_signals.with_untracked(|dict| {
@@ -383,14 +451,17 @@ pub fn SoundOptions(on_touch: bool) -> impl IntoView {
         </CollapsiblePanel >
         
     </div>
-    <div class="footer-actions">
-        <button 
+    <div class="footer-actions" style="flex-direction: column; align-items: center; gap: 1rem;">
+        <Show when=move || validation_error.get().is_some()>
+            <p class="error-message">
+                {move || validation_error.get().unwrap_or_default()}
+            </p>
+        </Show>
+
+        <button
             type="button"
-            class="btn-primary" 
-            on:click=move |ev| {
-                ev.prevent_default();
-                submit()
-            }
+            class="btn-primary"
+            on:click=move |_| submit()
         >
             "Начать"
         </button>

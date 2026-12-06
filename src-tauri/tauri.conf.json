@@ -38,7 +38,8 @@
     "resources": {
       "../public/colors/*": "colors/",
       "../public/directions/*": "directions/",
-      "../public/prepare/*": "prepare/"
+      "../public/prepare/*": "prepare/",
+      "../public/noise/*": "noise/"
     }
   }
 }
