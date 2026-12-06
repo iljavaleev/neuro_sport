@@ -43,6 +43,72 @@ static COLORS_SOUNDS: LazyLock<Vec<SoundButton>> = LazyLock::new(|| {
 });
 
 
+pub static DISTRACTORS_MAP: LazyLock<HashMap<&'static str, &'static [&'static str]>> =
+    LazyLock::new(|| {
+        HashMap::from([
+            // --- Направления (DIRECTIONS_SOUNDS) ---
+            ("directions/north_west.mp3", &[
+                // Например: "северо-запад" -> "северо-запах", "серо-занят"
+                "noise/north_west_1.mp3",
+            ][..]),
+            ("directions/north_east.mp3", &[
+                // Например: "северо-восток" -> "северо-росток", "серо-восток"
+                "noise/north_east_1.mp3",
+            ][..]),
+            ("directions/south_east.mp3", &[
+                // Например: "юго-восток" -> "юный-росток", "юго-поток"
+                "noise/south_east_1.mp3",
+            ][..]),
+            ("directions/south_west.mp3", &[
+                // Например: "юго-запад" -> "юго-запах", "юный-запад"
+                "noise/south_west_1.mp3",
+            ][..]),
+            ("directions/north.mp3", &[
+                // Например: "север" -> "веер", "сквер"
+                "noise/north_1.mp3",
+            ][..]),
+            ("directions/west.mp3", &[
+                // Например: "запад" -> "запах", "запас"
+                "noise/west_1.mp3",
+            ][..]),
+            ("directions/east.mp3", &[
+                // Например: "восток" -> "росток", "поток"
+                "noise/east_1.mp3",
+            ][..]),
+            ("directions/south.mp3", &[
+                // Например: "юг" -> "луг", "друг"
+                "noise/south_1.mp3",
+            ][..]),
+
+            // --- Цвета (COLORS_SOUNDS) ---
+            ("colors/red.mp3", &[
+                // Например: "красный" -> "классный", "ясный"
+                "noise/red_1.mp3",
+            ][..]),
+            ("colors/blue.mp3", &[
+                // Например: "синий" -> "сильный", "зимний"
+                "noise/blue_1.mp3",
+            ][..]),
+            ("colors/black.mp3", &[
+                // Например: "чёрный" -> "тёртый", "горный"
+                "noise/black_1.mp3",
+            ][..]),
+            ("colors/green.mp3", &[
+                // Например: "зелёный" -> "солёный", "варёный"
+                "noise/green_1.mp3",
+            ][..]),
+            ("colors/yellow.mp3", &[
+                // Например: "жёлтый" -> "жёсткий", "шёпот"
+                "noise/yellow_1.mp3",
+            ][..]),
+            ("colors/grey.mp3", &[
+                // Например: "серый" -> "смелый", "целый"
+                "noise/grey_1.mp3",
+            ][..]),
+        ])
+    });
+
+
 #[component]
 pub fn SoundTimerComponent(
     banner_zone: BannerZone, 
@@ -105,17 +171,25 @@ pub fn SoundOptions(on_touch: bool) -> impl IntoView {
     };
 
     let submit = move ||{
+        let mut noise_sounds: Vec<&'static str> = Vec::new();
+
         let sounds: Vec<SoundSignalItem> = selected_signals.with_untracked(|dict| {
             dict.iter()
-                .map(|(k, v)| SoundSignalItem {
-                    sound_path: k.clone(),
-                    exercise: v.clone(),
+                .map(|(k, v)| {
+                    if let Some(&distractors) = DISTRACTORS_MAP.get(k.as_str()) {
+                        noise_sounds.extend_from_slice(distractors);
+                    }
+                    SoundSignalItem {
+                        sound_path: k.clone(),
+                        exercise: v.clone(),
+                    }
                 })
                 .collect()
         });
 
         timer_context.update(|ctx| {
             ctx.sounds = sounds;
+            ctx.noise_sounds = noise_sounds;
         });
         base_context.update(|ctx| {
             ctx.view_timer = true;
@@ -220,6 +294,8 @@ pub fn SoundOptions(on_touch: bool) -> impl IntoView {
                     }
                 />
             </CollapsiblePanel>
+
+            <SoundComplicationsView />
             
             <CollapsiblePanel title="Задайте временные параметры">
                 <div class="input-row-three">
@@ -510,5 +586,70 @@ pub fn MovementView() -> impl IntoView {
                 }
             }
         />
+    }
+}
+
+
+#[component]
+pub fn SoundComplicationsView() -> impl IntoView {
+    let sound_ctx = use_context::<RwSignal<SoundTimerContext>>()
+        .expect("SoundTimerContext not found");
+
+    view! {
+        <CollapsiblePanel title="Усложнения" default_open=false>
+            <div class="checkbox-container">
+                <label class="checkbox-label">
+                    <input
+                        type="checkbox"
+                        class="checkbox"
+                        prop:checked=move || sound_ctx.with(|ctx| ctx.enable_noise)
+                        on:change=move |ev| {
+                            let checked = event_target_checked(&ev);
+                            sound_ctx.update(|ctx| ctx.enable_noise = checked);
+                        }
+                    />
+                    <span>"Шум (слова-ловушки, на которые не нужно реагировать)"</span>
+                </label>
+            </div>
+
+            <div class="input-row-two">
+                <div class="form-group">
+                    <label>"Громкость сигналов"</label>
+                    <select
+                        class="select"
+                        prop:value=move || format!("{:.2}", sound_ctx.with(|ctx| ctx.volume))
+                        on:change=move |ev| {
+                            if let Ok(val) = event_target_value(&ev).parse::<f32>() {
+                                sound_ctx.update(|ctx| ctx.volume = val);
+                            }
+                        }
+                    >
+                        <option value="1.00">"100% (Обычная)"</option>
+                        <option value="0.75">"75% (Тише)"</option>
+                        <option value="0.50">"50% (Тихо)"</option>
+                        <option value="0.25">"25% (Очень тихо)"</option>
+                        <option value="0.10">"10% (Едва слышно)"</option>
+                    </select>
+                </div>
+
+                <div class="form-group">
+                    <label>"Скорость произношения"</label>
+                    <select
+                        class="select"
+                        prop:value=move || format!("{:.2}", sound_ctx.with(|ctx| ctx.speed))
+                        on:change=move |ev| {
+                            if let Ok(val) = event_target_value(&ev).parse::<f32>() {
+                                sound_ctx.update(|ctx| ctx.speed = val);
+                            }
+                        }
+                    >
+                        <option value="1.00">"1.0x (Обычная)"</option>
+                        <option value="1.15">"1.15x (Чуть быстрее)"</option>
+                        <option value="1.30">"1.30x (Быстро)"</option>
+                        <option value="1.50">"1.50x (Очень быстро)"</option>
+                    </select>
+                </div>
+            </div>
+        </CollapsiblePanel>
     }
 }
