@@ -1,5 +1,4 @@
 use serde::{Serialize, Deserialize};
-use num_enum::TryFromPrimitive;
 
 use chrono::{NaiveDate, NaiveDateTime};
 use uuid::Uuid;
@@ -24,6 +23,8 @@ pub enum BackendSignal {
 #[derive(Debug, Clone, Deserialize)] 
 pub struct UserOptions{
     pub sounds: Vec<String>,
+     #[serde(default)]
+    pub noise_sounds: Vec<String>,
     pub round_count: i64,
     pub prepare_time: i64,
     pub round_time: i64,
@@ -31,6 +32,7 @@ pub struct UserOptions{
     pub rest_time: i64,
     pub signal_variants: Option<i32>,
     pub signal_freq: f64,
+    pub volume: f32,
 }
 
 

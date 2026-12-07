@@ -34,3 +34,4 @@ extern "C" {
     #[wasm_bindgen(js_namespace = ["__TAURI__", "event"], js_name = listen)]
     pub async fn tauri_listen(event_name: &str, handler: &js_sys::Function) -> JsValue;
 }
+
