@@ -1,4 +1,3 @@
-use rodio::Decoder;
 use std::convert::TryFrom;
 use std::io::Cursor;
 use std::sync::atomic::Ordering;
@@ -12,6 +11,8 @@ use tauri_plugin_fs::FsExt;
 use crate::state::AppState;
 use crate::types::{BackendSignal, UserOptions};
 use crate::utils::{get_random_delay_20, RESOURCE_DIR};
+use rodio::{Decoder};
+
 
 pub fn load_sound_from_resources(app: &AppHandle, file_path: &str) -> Result<Vec<u8>, String> {
     let base_dir = RESOURCE_DIR
@@ -173,8 +174,6 @@ pub async fn start_play_sound_round(
 
     let player = rodio::Player::connect_new(&hndl.mixer());
     player.set_volume(options.volume.clamp(0.05, 1.2));
-    error!("{}", options.speed);
-    player.set_speed(options.speed.clamp(0.5, 2.0));
 
     let mut bank = AudioBank::load(&app, &options)?;
     error!("{}", bank.targets.len());

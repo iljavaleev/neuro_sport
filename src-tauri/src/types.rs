@@ -33,7 +33,6 @@ pub struct UserOptions{
     pub signal_variants: Option<i32>,
     pub signal_freq: f64,
     pub volume: f32,
-    pub speed: f32,
 }
 
 

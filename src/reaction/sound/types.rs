@@ -56,7 +56,6 @@ pub struct SoundTimerContext {
     pub noise_sounds: Vec<&'static str>,
     pub enable_noise: bool,   
     pub volume: f32,
-    pub speed: f32,  
 }
 
 
@@ -67,7 +66,6 @@ impl SoundTimerContext {
             noise_sounds: Vec::new(),
             enable_noise: false,
             volume: 1.0,
-            speed: 1.0,
         }
     }
 }
@@ -102,7 +100,6 @@ impl Serialize for SoundTimerContext {
         state.serialize_field("sounds", &target_paths)?;
         state.serialize_field("noise_sounds", noise_paths)?;
         state.serialize_field("volume", &self.volume)?;
-        state.serialize_field("speed", &self.speed)?;
         state.end()
     }
 }

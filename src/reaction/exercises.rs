@@ -31,6 +31,7 @@ pub struct ExerciseDescription {
     pub title: &'static str,
     pub goals: &'static [&'static str],  
     pub steps: &'static [&'static str],
+    pub progressions: &'static [&'static str],
 }
 
 
@@ -40,6 +41,7 @@ impl Default for ExerciseDescription{
             title: "Упражнение",
             goals: &["Описание скоро появится."],
             steps: &[],
+            progressions: &[],
         }
     }
 }
@@ -105,6 +107,10 @@ pub const ALL_EXERCISES: &[ExerciseItem] = &[
                 "Услышав стимул, выполняйте соответсвующее движение до следующего сигнала",
                 "Задайте необходимые временные параметры и нажмите 'Начать'",
             ],
+            progressions: &[
+                "Добаьте слова-препятсвия, на которые не нужно реагировать",
+                "Можно уменьшить громкость",
+            ]
         },
         collect_stats: true,
     },
@@ -195,6 +201,15 @@ pub fn ExerciseBanner(exercise_id: ExerciseId) -> impl IntoView {
                             <h4 class="banner-section-title">"Инструкция:"</h4>
                             <ol class="exercise-list">
                                 {desc.steps.iter().map(|&step| view! { <li>{step}</li> }).collect_view()}
+                            </ol>
+                        </div>
+                    })}
+
+                    {(!desc.progressions.is_empty()).then(|| view! {
+                        <div class="banner-section">
+                            <h4 class="banner-section-title">"Усложнения:"</h4>
+                            <ol class="exercise-list">
+                                {desc.progressions.iter().map(|&step| view! { <li>{step}</li> }).collect_view()}
                             </ol>
                         </div>
                     })}

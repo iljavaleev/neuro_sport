@@ -45,7 +45,6 @@ static COLORS_SOUNDS: LazyLock<Vec<SoundButton>> = LazyLock::new(|| {
     ]
 });
 
-
 pub static DISTRACTORS_MAP: LazyLock<HashMap<&'static str, &'static [&'static str]>> =
     LazyLock::new(|| {
         HashMap::from([
@@ -110,7 +109,6 @@ pub static DISTRACTORS_MAP: LazyLock<HashMap<&'static str, &'static [&'static st
             ][..]),
         ])
     });
-
 
 #[component]
 pub fn SoundTimerComponent(
@@ -660,7 +658,6 @@ pub fn MovementView() -> impl IntoView {
     }
 }
 
-
 #[component]
 pub fn SoundComplicationsView() -> impl IntoView {
     let sound_ctx = use_context::<RwSignal<SoundTimerContext>>()
@@ -700,24 +697,6 @@ pub fn SoundComplicationsView() -> impl IntoView {
                         <option value="0.50">"50% (Тихо)"</option>
                         <option value="0.25">"25% (Очень тихо)"</option>
                         <option value="0.10">"10% (Едва слышно)"</option>
-                    </select>
-                </div>
-
-                <div class="form-group">
-                    <label>"Скорость произношения"</label>
-                    <select
-                        class="select"
-                        prop:value=move || format!("{:.2}", sound_ctx.with(|ctx| ctx.speed))
-                        on:change=move |ev| {
-                            if let Ok(val) = event_target_value(&ev).parse::<f32>() {
-                                sound_ctx.update(|ctx| ctx.speed = val);
-                            }
-                        }
-                    >
-                        <option value="1.00">"1.0x (Обычная)"</option>
-                        <option value="1.15">"1.15x (Чуть быстрее)"</option>
-                        <option value="1.30">"1.30x (Быстро)"</option>
-                        <option value="1.50">"1.50x (Очень быстро)"</option>
                     </select>
                 </div>
             </div>
