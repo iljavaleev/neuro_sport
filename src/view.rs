@@ -32,7 +32,6 @@ pub fn CollapsiblePanel(
     }
 }
 
-
 #[component]
 pub fn SignalCollapsibleCard(
     icon: icondata::Icon,

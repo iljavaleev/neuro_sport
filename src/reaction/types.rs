@@ -50,6 +50,7 @@ pub struct BaseTimerContext {
 pub struct UserExercise {
     pub id: i64,
     pub name: String,
+    pub kind: i8,
 }
 
 #[derive(Clone, Copy)]
@@ -107,4 +108,30 @@ pub struct RoundCallbacks {
     pub on_pause: Callback<()>,
     pub on_resume: Callback<()>,
     pub on_abort: Callback<()>,
+}
+
+#[repr(i8)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+pub enum ExerciseKind {
+    #[default]
+    Stimulus = 0, // Движение на стимул
+    Base = 1,     // Основное (фоновое) движение
+}
+
+impl ExerciseKind {
+    pub const fn as_i8(self) -> i8 {
+        self as i8
+    }
+}
+
+impl TryFrom<i8> for ExerciseKind {
+    type Error = String;
+
+    fn try_from(value: i8) -> Result<Self, Self::Error> {
+        match value {
+            0 => Ok(Self::Stimulus),
+            1 => Ok(Self::Base),
+            _ => Err(format!("Unknown ExerciseKind: {}", value)),
+        }
+    }
 }

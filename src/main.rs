@@ -1,10 +1,11 @@
 use leptos::{prelude::*};
 use neuro_sport_ui::{
     navbar::Navbar, 
-    reaction::DoBySignal,
+    reaction::{DoBySignal, SoundTouchReaction},
     auth::{Login, Register, AuthContext},
     main_page::MainPage,
-    reaction::types::UserExerciseContext
+    reaction::types::{UserExerciseContext},
+    reaction::sound::types::{ExsTypeContext}
 };
 use leptos_router::{path, components::{Router, Routes, Route, Outlet, ParentRoute}};
 use leptos_router::hooks::{use_location, use_navigate};
@@ -75,6 +76,9 @@ fn App() -> impl IntoView{
 
     provide_context(context);
     
+    let exs_type_ctx = RwSignal::new(ExsTypeContext::default());
+    provide_context(exs_type_ctx);
+
     view! {
         <div class="app-container">
             <Router>
@@ -85,7 +89,8 @@ fn App() -> impl IntoView{
                         <Route path=path!("/register") view=Register/>
                         <Route path=path!("/login") view=Login/>    
                         <ParentRoute path=path!("")  view=|| view! { <AppLayout> <Outlet/> </AppLayout> }>
-                            <Route path=path!("/sound-timer") view=DoBySignal/>
+                            <Route path=path!("/DoBySignal") view=DoBySignal/>
+                            <Route path=path!("/SoundTouchReaction") view=SoundTouchReaction/>
                         </ParentRoute>
                         <Route path=path!("/*any") view=|| view! { <h1>"Not Found"</h1> }/>
                     </Routes>

@@ -9,16 +9,16 @@ use sqlx::{FromRow};
 pub struct UserExercise {
     pub id: i64,
     pub name: String,
+    pub kind: i8,
 }
 
-
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Serialize, Deserialize)]
 #[serde(tag = "kind", content = "data")]
 pub enum BackendSignal {
     ShowMovement { idx: usize },
     WaitTouch { idx: usize },
+    ReactionUpdate { avg_ms: u64, count: usize },
 }
-
 
 #[derive(Debug, Clone, Deserialize)] 
 pub struct UserOptions{
@@ -55,9 +55,10 @@ pub struct FrontendUser {
     pub sex: String,
 }
 
-#[derive(Deserialize, Debug, Serialize)]
+
+#[derive(Debug, Clone, Serialize, Deserialize, FromRow)]
 pub struct UserResponse {
-    pub id: String, 
+    pub id: String,
     pub email: String,
 }
 

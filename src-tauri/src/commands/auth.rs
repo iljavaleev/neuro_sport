@@ -16,63 +16,63 @@ use lettre::{
 use rand::RngExt;
 use chrono::{Utc, Duration};
 use base64::{prelude::BASE64_STANDARD, Engine};
-
+use sqlx::{QueryBuilder, Sqlite};
 use uuid::Uuid;
 
 
 #[tauri::command]
 pub async fn create_user(
     state: State<'_, AppState>,
-    user: FrontendUser
+    user: FrontendUser,
 ) -> Result<(), String> {
- 
-    let new_id = uuid::Uuid::new_v4().to_string(); 
+    let new_id = uuid::Uuid::new_v4().to_string();
     let argon2 = Argon2::default();
-    
+
     let password_hash = argon2
         .hash_password(user.password.as_bytes())
-        .map_err(|e| e.to_string())? 
+        .map_err(|e| e.to_string())?
         .to_string();
-    
-    sqlx::query!(
-        r#"
-        INSERT INTO user (id, email, password_hash, date_of_birth, sex)
-        VALUES (?, ?, ?, ?, ?)
-        "#,
-        new_id,
-        user.email,
-        password_hash,
-        user.date_of_birth,
-        user.sex
-    )
-    .execute(&state.db)
-    .await
-    .map_err(|e| format!("Ошибка сохранения полльзователя в БД: {}", e))?;
+
+    let mut qb: QueryBuilder<Sqlite> = QueryBuilder::new(
+        "INSERT INTO user (id, email, password_hash, date_of_birth, sex) VALUES ("
+    );
+    qb.push_bind(new_id);
+    qb.push(", ");
+    qb.push_bind(user.email);
+    qb.push(", ");
+    qb.push_bind(password_hash);
+    qb.push(", ");
+    qb.push_bind(user.date_of_birth);
+    qb.push(", ");
+    qb.push_bind(user.sex);
+    qb.push(")");
+
+    qb.build()
+        .execute(&state.db)
+        .await
+        .map_err(|e| format!("Ошибка сохранения пользователя в БД: {}", e))?;
 
     Ok(())
 }
 
+
 #[tauri::command]
 pub async fn check_user_exists(
     state: State<'_, AppState>,
-    email: String
+    email: String,
 ) -> Result<UserResponse, String> {
+    let mut qb: QueryBuilder<Sqlite> = QueryBuilder::new(
+        "SELECT id, email FROM user WHERE email = "
+    );
+    qb.push_bind(email);
 
-    let row = sqlx::query!(
-        "SELECT id, email FROM user WHERE email = ?",
-        email
-    )
-    .fetch_optional(&state.db)
-    .await
-    .map_err(|e| format!("Database error: {e}"))?;
-
-    let user_data = row.ok_or_else(|| "Пользователь не существует".to_string())?;
-
-    Ok(UserResponse {
-        id: user_data.id,
-        email: user_data.email,
-    })
+    qb.build_query_as::<UserResponse>()
+        .fetch_optional(&state.db)
+        .await
+        .map_err(|e| format!("Database error: {e}"))?
+        .ok_or_else(|| "Пользователь не существует".to_string())
 }
+
 
 
 #[tauri::command]
@@ -114,22 +114,24 @@ pub async fn request_password_reset_otp(
     let pool = &state.db;
     let now = Utc::now();
 
+    let mut select_qb: QueryBuilder<Sqlite> = QueryBuilder::new(
+        "SELECT last_requested_at FROM otp_code WHERE email = "
+    );
+    select_qb.push_bind(&email);
 
-    let last_req: Option<chrono::DateTime<Utc>> = sqlx::query_scalar(
-        "SELECT last_requested_at FROM otp_code WHERE email = ?"
-    )
-    .bind(&email)
-    .fetch_optional(pool)
-    .await
-    .map_err(|e| e.to_string())?;
+    let last_req: Option<chrono::DateTime<Utc>> = select_qb
+        .build_query_scalar()
+        .fetch_optional(pool)
+        .await
+        .map_err(|e| e.to_string())?;
 
     if let Some(last_time) = last_req {
         if now - last_time < Duration::seconds(30) {
             return Ok(OtpResponse {
                 success: false,
                 message: "Подождите 30 секунд перед повторным запросом".to_string(),
-                code: None, 
-                auth_info: None
+                code: None,
+                auth_info: None,
             });
         }
     }
@@ -140,29 +142,34 @@ pub async fn request_password_reset_otp(
     let code_str = code.to_string();
     let expires_at = now + Duration::minutes(5);
 
-    sqlx::query(
-        r#"
-        INSERT INTO otp_code (email, code, expires_at, attempts, last_requested_at)
-        VALUES (?1, ?2, ?3, 0, ?4)
-        ON CONFLICT(email) DO UPDATE SET
-            code = ?2,
-            expires_at = ?3,
-            attempts = 0,
-            last_requested_at = ?4
-        "#
-    )
-    .bind(&email)
-    .bind(&code_str)
-    .bind(expires_at)
-    .bind(now)
-    .execute(pool)
-    .await
-    .map_err(|e| e.to_string())?;
+    let mut upsert_qb: QueryBuilder<Sqlite> = QueryBuilder::new(
+        "INSERT INTO otp_code (email, code, expires_at, attempts, last_requested_at) VALUES ("
+    );
+    upsert_qb.push_bind(&email);
+    upsert_qb.push(", ");
+    upsert_qb.push_bind(&code_str);
+    upsert_qb.push(", ");
+    upsert_qb.push_bind(expires_at);
+    upsert_qb.push(", 0, ");
+    upsert_qb.push_bind(now);
+    upsert_qb.push(
+        ") ON CONFLICT(email) DO UPDATE SET \
+         code = excluded.code, \
+         expires_at = excluded.expires_at, \
+         attempts = 0, \
+         last_requested_at = excluded.last_requested_at"
+    );
+
+    upsert_qb
+        .build()
+        .execute(pool)
+        .await
+        .map_err(|e| e.to_string())?;
 
     Ok(OtpResponse {
-                success: true,
-                message: "Код подтверждения отправлен на вашу почту".to_string(),
-               ..Default::default()
+        success: true,
+        message: "Код подтверждения отправлен на вашу почту".to_string(),
+        ..Default::default()
     })
 
     // !!!!
@@ -186,6 +193,13 @@ pub async fn request_password_reset_otp(
     // }
 }
 
+#[derive(sqlx::FromRow)]
+struct OtpRow {
+    code: String,
+    expires_at: chrono::NaiveDateTime,
+    attempts: i64,
+}
+
 #[tauri::command]
 pub async fn verify_password_reset_otp(
     email: String,
@@ -195,75 +209,72 @@ pub async fn verify_password_reset_otp(
     let pool = &state.db;
     let now = Utc::now().naive_utc();
 
-    let row = sqlx::query!(
-        "SELECT code, expires_at, attempts FROM otp_code WHERE email = ?",
-        email
-    )
-    .fetch_optional(pool)
-    .await
-    .map_err(|e| e.to_string())?;
+    let mut select_qb: QueryBuilder<Sqlite> = QueryBuilder::new(
+        "SELECT code, expires_at, attempts FROM otp_code WHERE email = "
+    );
+    select_qb.push_bind(&email);
 
-    let otp = match row {
+    let otp = match select_qb
+        .build_query_as::<OtpRow>()
+        .fetch_optional(pool)
+        .await
+        .map_err(|e| e.to_string())?
+    {
         Some(r) => r,
-        None => return Ok(
-            OtpResponse { 
-                success: false, 
+        None => {
+            return Ok(OtpResponse {
+                success: false,
                 message: "Код не запрашивался".to_string(),
                 ..Default::default()
-            }
-        ),
+            });
+        }
     };
 
-    let mut fail_string: Option<String> = None;
-    if otp.attempts.unwrap() >= 3{
-        fail_string = Some("Превышено число попыток. Запросите код заново".to_string());
-    }
-    if !fail_string.is_some() && (now > otp.expires_at){
-        fail_string = Some("Срок действия кода истек".to_string());
-    }
+    let fail_string = if otp.attempts >= 3 {
+        Some("Превышено число попыток. Запросите код заново".to_string())
+    } else if now > otp.expires_at {
+        Some("Срок действия кода истек".to_string())
+    } else {
+        None
+    };
 
-
-    if fail_string.is_some() {
-        sqlx::query("DELETE FROM otp_code WHERE email = ?")
-            .bind(&email)
-            .execute(pool)
-            .await
-            .ok();
-        return Ok(
-            OtpResponse { 
-                success: false, 
-                message: fail_string.unwrap(),
-                ..Default::default()
-            }
+    if let Some(msg) = fail_string {
+        let mut del_qb: QueryBuilder<Sqlite> = QueryBuilder::new(
+            "DELETE FROM otp_code WHERE email = "
         );
-    }
+        del_qb.push_bind(&email);
+        del_qb.build().execute(pool).await.ok();
 
+        return Ok(OtpResponse {
+            success: false,
+            message: msg,
+            ..Default::default()
+        });
+    }
 
     if otp.code == code {
-        sqlx::query("DELETE FROM otp_code WHERE email = ?")
-            .bind(&email)
-            .execute(pool)
-            .await
-            .ok();
+        let mut del_qb: QueryBuilder<Sqlite> = QueryBuilder::new(
+            "DELETE FROM otp_code WHERE email = "
+        );
+        del_qb.push_bind(&email);
+        del_qb.build().execute(pool).await.ok();
 
         let reset_expires_at = Utc::now() + chrono::Duration::minutes(10);
-    
         let raw_token = format!("{}|{}", email, reset_expires_at.to_rfc3339());
-        
         let reset_token = BASE64_STANDARD.encode(raw_token);
 
-        return Ok(OtpResponse { 
-            success: true, 
+        Ok(OtpResponse {
+            success: true,
             message: "Код подтвержден".to_string(),
             code: Some(reset_token),
-            auth_info: None
-        }); 
+            auth_info: None,
+        })
     } else {
-        sqlx::query("UPDATE otp_code SET attempts = attempts + 1 WHERE email = ?")
-            .bind(&email)
-            .execute(pool)
-            .await
-            .ok();
+        let mut upd_qb: QueryBuilder<Sqlite> = QueryBuilder::new(
+            "UPDATE otp_code SET attempts = attempts + 1 WHERE email = "
+        );
+        upd_qb.push_bind(&email);
+        upd_qb.build().execute(pool).await.ok();
 
         Ok(OtpResponse {
             success: false,
@@ -272,6 +283,7 @@ pub async fn verify_password_reset_otp(
         })
     }
 }
+
 
 #[tauri::command]
 pub async fn update_user_password(
@@ -311,9 +323,14 @@ pub async fn update_user_password(
         .to_string();
     
 
-    sqlx::query("UPDATE user SET password_hash = ? WHERE email = ?")
-        .bind(&password_hash)
-        .bind(&email)
+   let mut qb: QueryBuilder<Sqlite> = QueryBuilder::new(
+    "UPDATE user SET password_hash = "
+    );
+    qb.push_bind(&password_hash);
+    qb.push(" WHERE email = ");
+    qb.push_bind(&email);
+
+    qb.build()
         .execute(pool)
         .await
         .map_err(|e| e.to_string())?;
@@ -327,23 +344,25 @@ pub async fn check_user_password(
     passwd: String,
     state: State<'_, AppState>,
 ) -> Result<OtpResponse, String> {
-    
-    let row = sqlx::query!(
-        "SELECT password_hash FROM user WHERE id = ?",
-        id
-    )
-    .fetch_optional(&state.db)
-    .await
-    .map_err(|e| format!("Database error: {e}"))?;
-    
+    let mut select_qb: QueryBuilder<Sqlite> = QueryBuilder::new(
+        "SELECT password_hash FROM user WHERE id = "
+    );
+    select_qb.push_bind(&id);
+
+    let row: Option<String> = select_qb
+        .build_query_scalar()
+        .fetch_optional(&state.db)
+        .await
+        .map_err(|e| format!("Database error: {e}"))?;
+
     let db_hash = match row {
-        Some(r) => r.password_hash,
+        Some(hash) => hash,
         None => {
             return Ok(OtpResponse {
                 success: false,
                 message: "Пользователь не найден".to_string(),
                 ..Default::default()
-            })
+            });
         }
     };
 
@@ -352,22 +371,25 @@ pub async fn check_user_password(
 
     match Argon2::default().verify_password(passwd.as_bytes(), &parsed_hash) {
         Ok(_) => {
-
             let token = Uuid::new_v4().to_string();
-
             let expires_duration = Duration::days(14);
-            // let expires_duration = Duration::seconds(360);
             let expires_at_ms = (Utc::now() + expires_duration).timestamp_millis() as f64;
 
-            sqlx::query!(
-                "INSERT INTO user_session (token, user_id, expires_at) VALUES (?, ?, ?)",
-                token,
-                id,
-                expires_at_ms
-            )
-            .execute(&state.db)
-            .await
-            .map_err(|e| format!("Failed to save auth token: {e}"))?;
+            let mut insert_qb: QueryBuilder<Sqlite> = QueryBuilder::new(
+                "INSERT INTO user_session (token, user_id, expires_at) VALUES ("
+            );
+            insert_qb.push_bind(&token);
+            insert_qb.push(", ");
+            insert_qb.push_bind(&id);
+            insert_qb.push(", ");
+            insert_qb.push_bind(expires_at_ms);
+            insert_qb.push(")");
+
+            insert_qb
+                .build()
+                .execute(&state.db)
+                .await
+                .map_err(|e| format!("Failed to save auth token: {e}"))?;
 
             Ok(OtpResponse {
                 success: true,
@@ -379,13 +401,19 @@ pub async fn check_user_password(
                     expires_at: expires_at_ms,
                 }),
             })
-        },
+        }
         Err(_) => Ok(OtpResponse {
             success: false,
             message: "Неверный пароль".to_string(),
             ..Default::default()
         }),
     }
+}
+
+#[derive(sqlx::FromRow)]
+struct SessionRow {
+    user_id: String,
+    expires_at: f64,
 }
 
 #[tauri::command]
@@ -395,14 +423,18 @@ pub async fn verify_user_token(
 ) -> Result<Option<SessionData>, String> {
     let now_ms = Utc::now().timestamp_millis() as f64;
 
-    let row = sqlx::query!(
-        "SELECT user_id, expires_at FROM user_session WHERE token = ? AND expires_at > ?",
-        token,
-        now_ms
-    )
-    .fetch_optional(&state.db)
-    .await
-    .map_err(|e| format!("Database error: {e}"))?;
+    let mut select_qb: QueryBuilder<Sqlite> = QueryBuilder::new(
+        "SELECT user_id, expires_at FROM user_session WHERE token = "
+    );
+    select_qb.push_bind(&token);
+    select_qb.push(" AND expires_at > ");
+    select_qb.push_bind(now_ms);
+
+    let row = select_qb
+        .build_query_as::<SessionRow>()
+        .fetch_optional(&state.db)
+        .await
+        .map_err(|e| format!("Database error: {e}"))?;
 
     match row {
         Some(r) => Ok(Some(SessionData {
@@ -411,11 +443,15 @@ pub async fn verify_user_token(
             expires_at: r.expires_at,
         })),
         None => {
-            let _ = sqlx::query!("DELETE FROM user_session WHERE token = ?", token)
-                .execute(&state.db)
-                .await;
+            let mut del_qb: QueryBuilder<Sqlite> = QueryBuilder::new(
+                "DELETE FROM user_session WHERE token = "
+            );
+            del_qb.push_bind(&token);
+            let _ = del_qb.build().execute(&state.db).await;
+
             Ok(None)
         }
     }
 }
+
 

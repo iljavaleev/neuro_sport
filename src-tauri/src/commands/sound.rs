@@ -10,7 +10,7 @@ use tauri_plugin_fs::FsExt;
 
 use crate::state::AppState;
 use crate::types::{BackendSignal, UserOptions};
-use crate::utils::{get_random_delay_20, RESOURCE_DIR};
+use crate::utils::{get_random_delay_20, RESOURCE_DIR, calculate_clean_avg_ms};
 use rodio::{Decoder};
 
 
@@ -108,7 +108,6 @@ fn is_aborted(state: &AppState, my_round_id: u64) -> bool {
     !is_running || global_id != my_round_id
 }
 
-/// Блокирует поток на Condvar, если стоит пауза. Возвращает true, если пауза реально была.
 fn wait_if_paused(state: &AppState) -> bool {
     let mut is_stopped = state.control.is_stopped.lock().unwrap();
     if !is_stopped.load(Ordering::Relaxed) {
@@ -121,7 +120,6 @@ fn wait_if_paused(state: &AppState) -> bool {
     }
     true
 }
-
 
 async fn wait_delay(state: &AppState, my_round_id: u64, duration: time::Duration) -> bool {
     let mut accumulated = time::Duration::ZERO;
@@ -148,6 +146,8 @@ async fn wait_delay(state: &AppState, my_round_id: u64, duration: time::Duration
         }
     }
 }
+
+
 
 #[tauri::command]
 pub async fn start_play_sound_round(
@@ -176,9 +176,9 @@ pub async fn start_play_sound_round(
     player.set_volume(options.volume.clamp(0.05, 1.2));
 
     let mut bank = AudioBank::load(&app, &options)?;
-    error!("{}", bank.targets.len());
     tokio::time::sleep(time::Duration::from_secs_f64(0.5)).await;
 
+    let mut reaction_times_ms: Vec<u64> = Vec::new();
     loop {
         if is_aborted(&state, my_round_id) {
             player.clear();
@@ -193,6 +193,8 @@ pub async fn start_play_sound_round(
         player.append(source);
 
         if let Some(idx) = target_idx {
+            
+
             if options.on_touch {
                 let _ = app.emit("backend-signal", BackendSignal::WaitTouch { idx });
                 let t = time::Instant::now();
@@ -200,7 +202,23 @@ pub async fn start_play_sound_round(
                 state.control.is_stopped.lock().unwrap().store(true, Ordering::Relaxed);
                 wait_if_paused(&state);
 
-                info!("Time for push: {}", t.elapsed().as_secs_f64());
+                if is_aborted(&state, my_round_id) {
+                    player.clear();
+                    return Ok(());
+                }
+
+                let elapsed_ms = t.elapsed().as_millis() as u64;
+                reaction_times_ms.push(elapsed_ms);
+
+                if let Some(avg_ms) = calculate_clean_avg_ms(&reaction_times_ms) {
+                    let _ = app.emit(
+                        "backend-signal",
+                        BackendSignal::ReactionUpdate {
+                            avg_ms,
+                            count: reaction_times_ms.len(),
+                        },
+                    );
+                }
             } else {
                 let _ = app.emit("backend-signal", BackendSignal::ShowMovement { idx });
             }

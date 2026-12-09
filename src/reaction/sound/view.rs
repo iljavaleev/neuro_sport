@@ -7,13 +7,14 @@ use crate::utils::on_key_down;
 use crate::reaction::views::UserExerciseView;
 use leptos::logging::error;
 use crate::view::{CollapsiblePanel, SignalCollapsibleCard};
-use crate::reaction::sound::types::{SoundTimerContext, BackendSignal, TauriEvent, BannerZone, TimerZone, SoundSignalItem, SoundButton, UserOptions};
+use crate::reaction::sound::types::{ExsTypeContext, SoundTimerContext, BackendSignal, TauriEvent, BannerZone, TimerZone, SoundSignalItem, SoundButton, UserOptions};
 use crate::reaction::utils::{tauri_listen, invoke, invoke_no_args};
 use wasm_bindgen::{prelude::*, JsCast, JsValue};
 use wasm_bindgen_futures::spawn_local;
 use std::collections::HashSet;
 use crate::auth::AuthContext;
 use crate::reaction::sound::utils::{save_time_settings, load_time_settings};
+use crate::reaction::types::ExerciseKind;
 
 use serde::{Serialize};
 
@@ -113,10 +114,14 @@ pub static DISTRACTORS_MAP: LazyLock<HashMap<&'static str, &'static [&'static st
 #[component]
 pub fn SoundTimerComponent(
     banner_zone: BannerZone, 
-    timer_zone: TimerZone,
-    on_touch: bool) -> impl IntoView{
+    timer_zone: TimerZone
+) -> impl IntoView{
+    let exs_type_sig = use_context::<RwSignal<ExsTypeContext>>()
+        .expect("ExsTypeContext not found");
+    let ExsTypeContext { on_touch, with_base:_ } = exs_type_sig.get_untracked();
 
     let auth_ctx = use_context::<AuthContext>().expect("AuthContext not found");
+    
     let initial_base = match auth_ctx.get_user_id().and_then(|uid| load_time_settings(&uid, "sound")) {
         Some(saved) => BaseTimerContext {
             round_count: saved.round_count,
@@ -150,7 +155,7 @@ pub fn SoundTimerComponent(
         {(banner_zone.children)()}
         <Show
             when=move || {  (*base_ctx.read()).view_timer == true }
-            fallback=move || view! { <SoundOptions on_touch=on_touch/> }
+            fallback=move || view! { <SoundOptions/> }
         >
             {
                 let render_timer_children = timer_zone.children.clone();
@@ -165,7 +170,13 @@ pub fn SoundTimerComponent(
 }
 
 #[component]
-pub fn SoundOptions(on_touch: bool) -> impl IntoView {
+pub fn SoundOptions() -> impl IntoView {
+    let exs_type_sig = use_context::<RwSignal<ExsTypeContext>>()
+    .expect("ExsTypeContext not found");
+    let ExsTypeContext { on_touch, with_base } = exs_type_sig.get_untracked();
+
+    let selected_base_exercise = RwSignal::new(Option::<UserExercise>::None);
+
     let timer_context = use_context::<RwSignal<SoundTimerContext>>()
         .expect("To find the count signal in context");
 
@@ -187,11 +198,17 @@ pub fn SoundOptions(on_touch: bool) -> impl IntoView {
     };
 
     let validation_error = RwSignal::new(Option::<String>::None);
+    let auth_ctx = use_context::<AuthContext>().expect("AuthContext not found");
 
     let submit = move ||{
         let is_empty = selected_signals.with_untracked(|dict| dict.is_empty());
         if is_empty {
             validation_error.set(Some("Выберите хотя бы один звуковой стимул".to_string()));
+            return;
+        }
+
+        if with_base && selected_base_exercise.get_untracked().is_none() {
+            validation_error.set(Some("Выберите основное движение".to_string()));
             return;
         }
 
@@ -230,7 +247,7 @@ pub fn SoundOptions(on_touch: bool) -> impl IntoView {
 
         validation_error.set(None);
 
-        let auth_ctx = use_context::<AuthContext>().expect("AuthContext not found");
+        
         if let Some(user_id) = auth_ctx.get_user_id() {
             base_context.with_untracked(|ctx| {
                 save_time_settings(&user_id, "sound", ctx);
@@ -319,6 +336,15 @@ pub fn SoundOptions(on_touch: bool) -> impl IntoView {
                         />
                     </div>
                 </div>
+                <Show when=move || with_base>
+                    <div class="form-group">
+                        <label>"Основное движение (выполняется постоянно до сигнала)"</label>
+                        <UserExerciseView
+                            selected=selected_base_exercise
+                            kind=ExerciseKind::Base
+                        />
+                    </div>
+                </Show>
                 <For
                     each=move || {
                         current_buttons()
@@ -354,6 +380,7 @@ pub fn SoundOptions(on_touch: bool) -> impl IntoView {
                             >
                                 <UserExerciseView
                                     selected=selected_for_this_signal
+                                    kind=ExerciseKind::Stimulus
                                 />
                             </SignalCollapsibleCard>
                         }
@@ -561,36 +588,78 @@ pub fn SoundTimer(children: ChildrenFn) -> impl IntoView {
 
 #[component]
 pub fn ClickView(
-    #[prop(into)] on_click: Callback<()>,
-    #[prop(default = "GO".to_string(), into)] label: String,
+    #[prop(default = "Сделал-жми!".to_string(), into)] label: String,
     #[prop(default = "circle-pulse-btn".to_string(), into)] class: String,
 ) -> impl IntoView {
     let draw_button = RwSignal::new(false);
-    Effect::new(move |_| {
-        spawn_local(async move {
-            let callback = Closure::wrap(Box::new(move |event_obj: JsValue| {
-                if let Ok(event) = serde_wasm_bindgen::from_value::<TauriEvent<BackendSignal>>(event_obj) {
-                    if matches!(event.payload, BackendSignal::WaitTouch { .. }) {
-                        draw_button.set(true);
-                    }
-                }
-            }) as Box<dyn FnMut(JsValue)>);
+    let avg_reaction_ms = RwSignal::new(Option::<u64>::None);
 
-            tauri_listen("backend-signal", callback.as_ref().unchecked_ref()).await;
-            callback.forget();
-        });
+    Effect::new(move |_| {
+            let unlisten_holder = StoredValue::new_local(Option::<js_sys::Function>::None);
+
+            spawn_local(async move {
+                let callback = Closure::wrap(Box::new(move |event_obj: JsValue| {
+                    if let Ok(event) = serde_wasm_bindgen::from_value::<TauriEvent<BackendSignal>>(event_obj) {
+                        match event.payload {
+                            BackendSignal::WaitTouch { .. } => {
+                                draw_button.set(true);
+                            }
+                            BackendSignal::ReactionUpdate { avg_ms, .. } => {
+                                avg_reaction_ms.set(Some(avg_ms));
+                            }
+                            _ => {}
+                        }
+                    }
+                }) as Box<dyn FnMut(JsValue)>);
+
+                let unlisten_js = tauri_listen("backend-signal", callback.as_ref().unchecked_ref()).await;
+                callback.forget();
+
+                if let Ok(unlisten_fn) = unlisten_js.dyn_into::<js_sys::Function>() {
+                    unlisten_holder.set_value(Some(unlisten_fn));
+                }
+            });
+
+            on_cleanup(move || {
+                if let Some(unlisten_fn) = unlisten_holder.get_value() {
+                    let _ = unlisten_fn.call0(&JsValue::NULL);
+                }
+            });
     });
 
+    let resume = move || {
+            spawn_local(async move {
+                if let Err(js_error) = invoke_no_args("resume_play_sound_round").await {
+                    let error_msg: String = serde_wasm_bindgen::from_value(js_error)
+                        .unwrap_or_else(|_| "Unknown Tauri backend error".to_string());
+                    error!("{}", error_msg);
+                }
+            });
+    };
+    
     let handle_click = move || {
         if draw_button.get_untracked() {
             draw_button.set(false);
-            on_click.run(());
+            resume();
         }
     };
 
     on_key_down(handle_click);
 
     view! {
+        <div class="click-view-container">
+        <Show when=move || avg_reaction_ms.get().is_some()>
+            <div class="reaction-avg-badge">
+                <span class="reaction-avg-title">"Ваше среднее время: "</span>
+                <span class="reaction-avg-value">
+                    {move || {
+                        let secs = avg_reaction_ms.get().unwrap_or(0) as f64 / 1000.0;
+                        format!("{:.2} с", secs)
+                    }}
+                </span>
+            </div>
+        </Show>
+
         <Show when=move || draw_button.get()>
             <button
                 type="button"
@@ -603,6 +672,7 @@ pub fn ClickView(
                 {label.clone()}
             </button>
         </Show>
+        </div>
     }
 }
 
@@ -620,6 +690,7 @@ pub fn MovementView() -> impl IntoView {
                 if let Ok(event) = serde_wasm_bindgen::from_value::<TauriEvent<BackendSignal>>(event_obj) {
                     let idx = match event.payload {
                         BackendSignal::ShowMovement { idx } | BackendSignal::WaitTouch { idx } => idx,
+                        _ => 0
                     };
 
                     let movement_name = timer_context.with_untracked(|ctx| {

@@ -7,7 +7,7 @@ use serde::{Deserialize, Serialize};
 use serde_wasm_bindgen::to_value;
 use std::time;
 use leptos::logging::error;
-
+use crate::reaction::types::ExerciseKind;
 
 use nucleo_matcher::{
     pattern::{AtomKind, CaseMatching, Normalization, Pattern},
@@ -20,9 +20,11 @@ enum ConfirmAction {
     Delete(UserExercise),
 }
 
+
 #[component]
 pub fn UserExerciseView(
-    selected: RwSignal<Option<UserExercise>>
+    selected: RwSignal<Option<UserExercise>>, 
+    #[prop(default = ExerciseKind::Stimulus)] kind: ExerciseKind,
 ) -> impl IntoView {
     let auth_ctx = use_context::<AuthContext>().expect("AuthContext not found");
     let user_ex_ctx = use_context::<UserExerciseContext>().expect("UserExerciseContext not found");
@@ -45,7 +47,13 @@ pub fn UserExerciseView(
 
     let filtered_exercises = Memo::new(move |_| {
         let query = input_text.get().trim().to_string();
-        let all = user_ex_ctx.exercises.get();
+        
+        let by_kind: Vec<UserExercise> = user_ex_ctx
+            .exercises
+            .get()
+            .into_iter()
+            .filter(|ex| ex.kind == kind.as_i8())
+            .collect();
 
         let is_exact_selected = selected
             .get()
@@ -53,7 +61,7 @@ pub fn UserExerciseView(
             .unwrap_or(false);
 
         if query.is_empty() || is_exact_selected {
-            return all;
+            return by_kind;
         }
 
         let mut matcher = Matcher::new(Config::DEFAULT);
@@ -65,7 +73,7 @@ pub fn UserExerciseView(
         );
 
         let mut buf = Vec::new();
-        let mut scored: Vec<(u32, UserExercise)> = all
+        let mut scored: Vec<(u32, UserExercise)> = by_kind
             .into_iter()
             .filter_map(|ex| {
                 let haystack = Utf32Str::new(&ex.name, &mut buf);
@@ -86,13 +94,13 @@ pub fn UserExerciseView(
             .exercises
             .get()
             .into_iter()
-            .find(|ex| ex.name.to_lowercase() == trimmed)
+            .find(|ex| ex.kind == kind.as_i8() && ex.name.to_lowercase() == trimmed)
     });
 
     let can_add = Memo::new(move |_| {
         let trimmed = input_text.get().trim().to_lowercase();
 
-        let below_100 = user_ex_ctx.exercises.with(|exs| exs.len() < 100);
+        let below_100 = user_ex_ctx.exercises.with(|exs| exs.len() < 150);
 
         !trimmed.is_empty() && below_100 && exact_match.get().is_none()
     });
@@ -111,11 +119,13 @@ pub fn UserExerciseView(
                 #[serde(rename = "userId")]
                 user_id: String,
                 name: String,
+                kind: i8,
             }
 
             if let Ok(args) = serde_wasm_bindgen::to_value(&AddArgs {
                 user_id,
                 name: name.clone(),
+                kind: kind.clone().as_i8(),
             }) {
                 match invoke("add_user_exercise", args).await {
                     Ok(res) => {
@@ -429,7 +439,9 @@ pub fn Timer(time_to_count: i64, ended: Option<RwSignal<bool>>) -> impl IntoView
         }
 
         if *timer_struct.time_left.read() == 0 {
-            if let Some(handle) = try_handle.try_update(|h| h.take()).flatten() {
+            if let Some(handle) = try_handle
+                .try_update(|h| h.take())
+                .flatten() {
                 handle.clear();
             }
             if let Some(end) = ended {
@@ -460,7 +472,6 @@ pub fn Timer(time_to_count: i64, ended: Option<RwSignal<bool>>) -> impl IntoView
     .into_any()
 }
 
-
 #[component]
 pub fn BaseRoundTimer(
     time_to_count: i64,
@@ -472,6 +483,9 @@ pub fn BaseRoundTimer(
         use_context::<RwSignal<BaseTimerContext>>().expect("To find the count signal in context");
 
     let timer_struct = TimerStruct::new(time_to_count);
+
+    let is_finished = RwSignal::new(false);
+    let buttons_visible = RwSignal::new(false);
 
     let play_end_sound = move || {
         spawn_local(async move {
@@ -519,7 +533,7 @@ pub fn BaseRoundTimer(
                     end.set(false);
                 }
             } else {
-                timer_context.update(|opt| opt.view_timer = false);
+                is_finished.set(true);
             }
         }
     };
@@ -545,7 +559,6 @@ pub fn BaseRoundTimer(
         try_handle.set(set_interval_with_handle(interval_cb, time::Duration::from_secs(1)).ok());
     };
 
-    let buttons_visible = RwSignal::new(false);
 
     let pause = move || {
         if let Some(handle) = try_handle.try_update(|h| h.take()).flatten() {
@@ -556,84 +569,121 @@ pub fn BaseRoundTimer(
     };
 
     view! {
-        <div class="timer-page-layout">
-            <div class="timer-view-card">
-                <span class="timer-status">
-                    {move || {
-                        if timer_struct.time_left.get() == 0 {
-                            "Раунд завершен"
-                        } else {
-                            "Идет раунд"
+       <div class="timer-page-layout">
+        <div
+            class="timer-view-card"
+            class:finished=move || is_finished.get()
+        >
+            <span class="timer-status">
+                {move || {
+                    if is_finished.get() {
+                        "Тренировка завершена!"
+                    } else if buttons_visible.get() {
+                        "Пауза"
+                    } else {
+                        "Раунд"
+                    }
+                }}
+            </span>
+
+            <div class="timer-countdown">
+                {move || format!("{:02}:{:02}", timer_struct.minutes.get(), timer_struct.seconds.get())}
+            </div>
+
+            <Show // on-end start
+                when=move || is_finished.get()
+                fallback=move || view! {
+                    // on pause start
+                    <Show
+                        when=move || buttons_visible.get()
+                        fallback=move || view! {
+                            <div class="timer-controls-row" style="grid-template-columns: 1fr;">
+                                <button
+                                    type="button"
+                                    class="btn-primary"
+                                    on:click=move |ev| {
+                                        ev.prevent_default();
+                                        pause();
+                                    }
+                                >
+                                    "Пауза"
+                                </button>
+                            </div>
                         }
-                    }}
-                </span>
-
-                <div class="timer-countdown">
-                    {move || format!("{:02}:{:02}", timer_struct.minutes.get(), timer_struct.seconds.get())}
-                </div>
-
-                <Show
-                    when=move || buttons_visible.get()
-                    fallback=move || view! {
-                        <div class="timer-controls-row" style="grid-template-columns: 1fr;">
+                    >
+                        <div class="timer-controls-row">
                             <button
                                 type="button"
                                 class="btn-primary"
-                                on:click=move |ev| {
-                                    ev.prevent_default();
-                                    pause();
+                                on:click=move |_| {
+                                    resume_timer();
+                                    callbacks.on_resume.run(());
+                                    buttons_visible.set(false);
                                 }
                             >
-                                "Пауза"
+                                "Продолжить"
+                            </button>
+                            <button
+                                type="button"
+                                class="btn-secondary"
+                                on:click=move |_| {
+                                    callbacks.on_abort.run(());
+                                    reset_timer();
+                                    callbacks.on_start.run(());
+                                    resume_timer();
+                                    buttons_visible.set(false);
+                                }
+                            >
+                                "Заново"
                             </button>
                         </div>
-                    }
-                >
-                    <div class="timer-controls-row">
                         <button
                             type="button"
-                            class="btn-primary"
+                            class="back-link"
                             on:click=move |_| {
-                                resume_timer();
-                                callbacks.on_resume.run(());
-                                buttons_visible.set(false);
-                            }
-                        >
-                            "Продолжить"
-                        </button>
-                        <button
-                            type="button"
-                            class="btn-secondary"
-                            on:click=move |_| {
+                                timer_context.update(|opt| opt.view_timer = false);
+                                if let Some(handle) = try_handle.try_update(|h| h.take()).flatten() {
+                                    handle.clear();
+                                }
                                 callbacks.on_abort.run(());
-                                reset_timer();
-                                callbacks.on_start.run(());
-                                resume_timer();
-                                buttons_visible.set(false);
                             }
                         >
-                            "Заново"
+                            "К настройкам"
                         </button>
-                    </div>
+                    </Show>
+                } // on pause end
+            >
+                <div class="timer-controls-row">
                     <button
                         type="button"
-                        class="back-link"
+                        class="btn-primary"
                         on:click=move |_| {
-                            timer_context.update(|opt| opt.view_timer = false);
-                            if let Some(handle) = try_handle.try_update(|h| h.take()).flatten() {
-                                handle.clear();
-                            }
-                            callbacks.on_abort.run(());
+                            is_finished.set(false);
+                            reset_timer();
+                            callbacks.on_start.run(());
+                            resume_timer();
                         }
                     >
-                        "Вернуться к настройкам"
+                        "Заново"
                     </button>
-                </Show>
-            </div>
+                    <button
+                        type="button"
+                        class="btn-secondary"
+                        on:click=move |_| {
+                            timer_context.update(|opt| opt.view_timer = false);
+                        }
+                    >
+                        "К настройкам"
+                    </button>
+                </div>
+            </Show>// on-end end
+        </div>
 
+        <Show when=move || !is_finished.get()>
             <div class="action-wrapper">
                 {children()}
             </div>
-        </div>
-    }
+        </Show>
+    </div>
+}
 }

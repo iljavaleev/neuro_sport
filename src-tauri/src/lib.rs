@@ -1,9 +1,7 @@
-// Learn more about Tauri commands at https://tauri.app/develop/calling-rust/
 pub mod commands;
 pub mod state;
 pub mod types;
 pub mod utils;
-pub mod user_exercise;
 
 use tauri::Manager;
 use state::AppState;
@@ -24,9 +22,6 @@ use commands::{
     update_user_password,
     check_user_password,
     verify_user_token,
-};
-
-use user_exercise::{
     get_user_exercises,
     add_user_exercise,
     delete_user_exercise
