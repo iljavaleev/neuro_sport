@@ -1,0 +1,50 @@
+.timer-view-card {
+    transition: background-color 0.35s ease, border-color 0.35s ease;
+}
+
+.timer-view-card.finished {
+    background-color: #ecfdf5; 
+    border-color: #10b981;
+}
+
+.timer-view-card.finished .timer-status {
+    color: #059669;
+    font-weight: 700;
+}
+
+.timer-view-card.finished .timer-countdown {
+    color: #065f46;
+}
+
+.click-view-container {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 1.5rem;
+    width: 100%;
+}
+
+.reaction-avg-badge {
+    display: inline-flex;
+    align-items: baseline;
+    gap: 0.4rem;
+    padding: 0.6rem 1.25rem;
+    background-color: #ffffff;
+    border: 1px solid #e2e8f0;
+    border-radius: 9999px;
+    box-shadow: 0 2px 6px rgba(15, 23, 42, 0.05);
+}
+
+.reaction-avg-title {
+    font-size: 0.95rem;
+    font-weight: 500;
+    color: #64748b;
+}
+
+.reaction-avg-value {
+    font-size: 1.25rem;
+    font-weight: 700;
+    color: #0f172a;
+    font-variant-numeric: tabular-nums;
+}

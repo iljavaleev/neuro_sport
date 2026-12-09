@@ -7,4 +7,4 @@ pub mod views;
 
 
 pub use sound::view::{SoundTimerComponent, SoundOptions, SoundTimer};
-pub use sound::workout::{DoBySignal};
+pub use sound::workout::{DoBySignal, SoundTouchReaction};

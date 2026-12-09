@@ -1,4 +1,3 @@
-use leptos::ev::keydown;
 use leptos::{prelude::*};
 use std::collections::HashMap;
 use leptos_router::hooks::use_navigate;
@@ -42,10 +41,16 @@ pub fn MainPage() -> impl IntoView {
         ),
         (
             3,
-            vec![ProgramChoice {
-                description: "Звуковой таймер",
-                link: "/sound-timer",
-            }],
+            vec![
+                ProgramChoice {
+                    description: "Делай по сигналу!",
+                    link: "/DoBySignal",
+                },
+                ProgramChoice {
+                    description: "Сделал - коснись!",
+                    link: "/SoundTouchReaction",
+                },
+            ],
         ),
     ]));
 

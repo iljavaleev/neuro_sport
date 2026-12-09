@@ -5,17 +5,25 @@ use icondata::Icon;
 use serde::ser::SerializeStruct;
 
 
+#[derive(Clone, Copy, Default)]
+pub struct ExsTypeContext {
+    pub on_touch: bool,
+    pub with_base: bool, 
+}
+
+
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct SoundSignalItem {
     pub sound_path: String,                 
     pub exercise: Option<UserExercise>, 
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Serialize, Deserialize)]
 #[serde(tag = "kind", content = "data")]
 pub enum BackendSignal {
     ShowMovement { idx: usize },
     WaitTouch { idx: usize },
+    ReactionUpdate { avg_ms: u64, count: usize },
 }
 
 #[derive(Deserialize)]

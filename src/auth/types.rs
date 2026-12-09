@@ -21,7 +21,6 @@ pub struct AuthContext {
     pub session: RwSignal<Option<SessionData>>, 
 }
 
-
 impl AuthContext {
     pub fn is_authenticated(&self) -> bool {
         if let Some(current_session) = self.session.get_untracked() {
@@ -107,6 +106,7 @@ impl AuthContext {
         serde_json::from_str(&json).ok()
     }
 }
+
 
 
 #[derive(Debug, Serialize, Deserialize, Clone)]

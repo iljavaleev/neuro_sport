@@ -1,5 +1,5 @@
 pub mod sound;
-// pub mod sound1;
+pub mod user_exercise;
 pub mod dbase;
 pub mod auth;
 
@@ -18,4 +18,10 @@ pub use auth::{create_user,
     update_user_password,
     check_user_password,
     verify_user_token
+};
+
+pub use user_exercise::{
+    get_user_exercises,
+    add_user_exercise,
+    delete_user_exercise
 };
